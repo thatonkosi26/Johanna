@@ -12,6 +12,7 @@ import sqlite3
 import uuid
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from risk_fixtures import (
@@ -47,7 +48,7 @@ from johanna.cost_evidence import (
 )
 from johanna.decision_journal import DecisionJournal
 from johanna.reconciliation import reconcile
-from johanna.risk_engine import APPROVED, UNVERIFIED
+from johanna.risk_engine import APPROVED, UNVERIFIED, _swap_cost
 from johanna.trade_logbook import TradeLogbook
 
 STAGED = js.MIGRATIONS  # Phase 2: v5 is registered
@@ -273,10 +274,27 @@ def test_h2_engine_counts_the_d1_entry_window_deterministically() -> None:
 def test_h2_missing_entry_validity_fails_closed() -> None:
     env = envelope(level=BUY_LEVEL)
     del env["result"]["as_of_utc"]
-    result = propose(negative_swap(make_fake()), env, costs=synthetic_terms(holding_hours=24.0))
-    assert result["costs"]["swap"]["status"] == "unverified"
-    assert "entry validity" in result["costs"]["swap"]["reason"]
-    assert result["status"] != APPROVED
+    costs = synthetic_terms(holding_hours=24.0)
+    # through the proposal path the missing candle time is refused before costs (D-1/H-1:
+    # the strategy suite cannot be matched to the analysis)
+    refused = propose(negative_swap(make_fake()), env, costs=costs)
+    assert refused["status"] != APPROVED and refused["proposal"] is None
+    assert refused["strategy_authorisation"]["authorised"] is False
+    # the swap computation itself still fails closed without the entry validity (unit level)
+    inputs = SimpleNamespace(
+        costs=costs, timeframe="H1", evaluated_at=datetime.now(UTC), analysis=env
+    )
+    ins = {
+        "swap": {
+            "swap_mode": "deposit_currency",
+            "swap_long": -5.7,
+            "swap_short": -1.0,
+            "swap_rollover3days": "wednesday",
+        }
+    }
+    swap = _swap_cost(inputs, ins, True)
+    assert swap["status"] == "unverified"
+    assert "entry validity" in swap["reason"]
 
 
 # ====================================================================== M-1

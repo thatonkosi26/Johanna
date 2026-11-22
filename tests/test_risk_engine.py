@@ -18,6 +18,7 @@ from fake_mt5 import READ_ONLY_CALLS
 from risk_fixtures import (
     BUY_LEVEL,
     NO_TARGET,
+    PINNED_AT,
     REAL_BUY,
     SELL_LEVEL,
     SELL_SYMBOLS,
@@ -26,6 +27,7 @@ from risk_fixtures import (
     check_ids,
     envelope,
     make_fake,
+    pinned_fake,
     propose,
     stack,
 )
@@ -48,9 +50,12 @@ def approved(result: dict) -> None:
     assert result["status"] == APPROVED, (result["rejection_reasons"], result["unverified"])
 
 
-def deal(profit: float, *, commission: float = 0.0, swap: float = 0.0, kind: int = 1, ago=60):
+def deal(
+    profit: float, *, commission: float = 0.0, swap: float = 0.0, kind: int = 1, ago=60, at=None
+):
+    """A closed deal ``ago`` seconds before now (or before a pinned ``at``, P6.2b.10)."""
     return {
-        "time": int(time.time()) - ago,
+        "time": int(time.time() if at is None else at.timestamp()) - ago,
         "type": kind,
         "entry": 1,
         "symbol": "EURUSDc",
@@ -214,9 +219,9 @@ def test_slightly_above_the_per_trade_limit_is_rejected() -> None:
 
 
 def test_exactly_at_the_daily_limit_is_approved() -> None:
-    fake = make_fake()
-    fake.deals = [deal(-16.34)]  # 16.34 + 3.66 = 20.00 = 2% of 1000
-    result = propose(fake)
+    fake = pinned_fake()
+    fake.deals = [deal(-16.34, at=PINNED_AT)]  # 16.34 + 3.66 = 20.00 = 2% of 1000
+    result = propose(fake, at=PINNED_AT)
     approved(result)
     daily = result["daily_risk"]
     assert daily["realised_losses"] == 16.34 and daily["limit"] == 20.0
@@ -225,24 +230,24 @@ def test_exactly_at_the_daily_limit_is_approved() -> None:
 
 
 def test_daily_limit_exceeded_is_rejected() -> None:
-    fake = make_fake()
-    fake.deals = [deal(-16.35)]  # only 3.65 left: below the 0.01-lot loss of 3.66
-    result = propose(fake)
+    fake = pinned_fake()
+    fake.deals = [deal(-16.35, at=PINNED_AT)]  # only 3.65 left: below the 0.01-lot loss of 3.66
+    result = propose(fake, at=PINNED_AT)
     assert result["status"] == REJECTED and "volume_minimum" in check_ids(result)
-    fake.deals = [deal(-25.0)]
-    result = propose(fake)
+    fake.deals = [deal(-25.0, at=PINNED_AT)]
+    result = propose(fake, at=PINNED_AT)
     assert result["status"] == REJECTED and "allowance" in check_ids(result)
 
 
 def test_realised_losses_are_gross_and_exclude_non_trade_deals() -> None:
-    fake = make_fake()
+    fake = pinned_fake()
     fake.deals = [
-        deal(-4.0, commission=-1.0),  # a 5.00 loss
-        deal(10.0),  # gains never add allowance
-        deal(500.0, kind=2),  # a balance operation, not a trade
-        deal(-3.0, ago=3 * 86400),  # an earlier trading day
+        deal(-4.0, commission=-1.0, at=PINNED_AT),  # a 5.00 loss
+        deal(10.0, at=PINNED_AT),  # gains never add allowance
+        deal(500.0, kind=2, at=PINNED_AT),  # a balance operation, not a trade
+        deal(-3.0, ago=3 * 86400, at=PINNED_AT),  # an earlier trading day
     ]
-    result = propose(fake)
+    result = propose(fake, at=PINNED_AT)
     approved(result)
     assert result["daily_risk"]["realised_losses"] == 5.0
     assert result["daily_risk"]["deals_today"] == 3
@@ -714,11 +719,17 @@ def test_risk_modules_have_no_io_clock_or_providers() -> None:
     assert imported <= PURE | {"johanna"}
     # P6.2b.1 cost evidence; P6.2b.8 the shared structural-target contract and T6's default
     # min_level_strength (both in the pure, test-enforced johanna.analysis package)
+    # H-1: the coordinator, imported at call time (pure; it imports only this engine back)
     assert internal == {
         "johanna.cost_evidence",
         "johanna.analysis.targets",
         "johanna.analysis.features",
+        "johanna.strategy_coordination",
     }
+    coordination = (SRC / "strategy_coordination.py").read_text(encoding="utf-8")
+    imported, internal = _top_imports(coordination)
+    assert imported <= PURE | {"johanna"} and internal == {"johanna.risk_engine"}
+    assert ".now(" not in coordination and "open(" not in coordination
     contract = (SRC / "analysis" / "targets.py").read_text(encoding="utf-8")
     imported, internal = _top_imports(contract)
     assert imported <= {"__future__", "math", "collections", "numbers", "typing"}

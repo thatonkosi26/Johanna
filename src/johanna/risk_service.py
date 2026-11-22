@@ -20,6 +20,8 @@ from johanna.market_analysis import ANALYSIS_TIMEFRAMES
 from johanna.risk_engine import (
     COST_TERMS,
     RISK_POLICY,
+    STRATEGY_IDS,
+    TREND_CONTINUATION,
     CostTerms,
     RiskInputs,
     RiskPolicy,
@@ -65,18 +67,26 @@ class RiskService:
             )
         return None
 
-    def proposal(self, symbol: str, timeframe: str) -> dict[str, Any]:
+    def proposal(
+        self, symbol: str, timeframe: str, strategy_id: str = TREND_CONTINUATION
+    ) -> dict[str, Any]:
         """``symbol`` may be the pair (``EURUSD``) or the broker symbol (``EURUSDc``); it is
         mapped to the pair with Phase 3's ``supported_pair`` and the engine checks that a
-        broker-form request names this broker's actual symbol (no substitution)."""
+        broker-form request names this broker's actual symbol (no substitution).
+        ``strategy_id`` selects which strategy's qualified candidate Phase 4 constructs (the
+        same engine and policy for all four)."""
         pair = self.account.supported_pair(symbol)
         if pair is None:
             raise ValueError(f"unsupported symbol {symbol!r}")
+        if strategy_id not in STRATEGY_IDS:
+            raise ValueError(f"unknown strategy {strategy_id!r}")
         with self._guard:
             lock = self._locks.setdefault((pair, timeframe), threading.Lock())
         with lock:  # one evaluation per key at a time
             self.evaluations += 1
-            return self._evaluate(pair, timeframe, requested=symbol.strip())
+            return self._evaluate(
+                pair, timeframe, requested=symbol.strip(), strategy_id=strategy_id
+            )
 
     def assess(self, symbol: str, timeframe: str, analysis: dict[str, Any]) -> dict[str, Any]:
         """P6.1 shadow evaluation: the unchanged Phase 4 assessment of an analysis envelope the
@@ -97,6 +107,7 @@ class RiskService:
         *,
         requested: str,
         analysis: dict[str, Any] | None = None,
+        strategy_id: str = TREND_CONTINUATION,
     ) -> dict[str, Any]:
         analysis_error = None
         if analysis is None:
@@ -125,6 +136,7 @@ class RiskService:
             policy=self.policy,
             requested_symbol=requested,
             costs=self.costs,
+            strategy_id=strategy_id,
         )
         plan = plan_trade(inputs)
         calculations, calc_error = None, None

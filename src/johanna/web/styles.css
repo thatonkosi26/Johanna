@@ -387,3 +387,21 @@ html[data-theme="light"] .ops-chip.active { border-color: #a9c6de; }
   .overview-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .watchlist-panel { overflow-x: auto; }
+
+/* Four-strategy view (additive) */
+.strategy-filter { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 2px; background: var(--panel); color: var(--muted); font-size: 10px; }
+.strategy-filter select { background: var(--panel); color: var(--text); border: 1px solid var(--line); font-size: 10px; height: 22px; }
+.overlay-filter-note { margin: 4px 0 0; color: var(--amber); font-size: 9px; }
+.strategy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.strategy-card { border: 1px solid var(--line); border-radius: 2px; padding: 6px 8px; background: var(--panel); min-width: 0; }
+.strategy-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
+.strategy-tag { font: 700 10px var(--mono); }
+.strategy-summary { margin: 4px 0; color: var(--muted); font-size: 10px; }
+.strategy-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 8px; margin: 4px 0; font-size: 10px; }
+.strategy-facts dt { color: var(--dim); }
+.strategy-facts dd { margin: 0; overflow-wrap: anywhere; }
+.strategy-cautions { margin: 4px 0; color: var(--amber); font-size: 10px; }
+.strategy-checks summary { cursor: pointer; color: var(--dim); font-size: 9px; }
+.strategy-checks ul { margin: 4px 0 0; padding-left: 14px; font-size: 9px; line-height: 1.6; }
+.strategy-coordination { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; font-size: 10px; }
+.strategy-coordination ul { margin: 4px 0; padding-left: 16px; }

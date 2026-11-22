@@ -420,8 +420,13 @@ def _evaluate(
     provenance_mode: str,
     parameters: DecisionParameters = DEFAULT_DECISION_PARAMETERS,
     refuse_before_checks: str | None = None,
+    sink: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The single evaluation path behind both public entry points (§1.6).
+
+    ``sink``: when given, receives the very objects this evaluation used once they exist
+    (``candles``, ``features``, ``market``), so the four-strategy suite reads exactly the same
+    validated market. The returned T6 result is identical either way.
 
     ``refuse_before_checks``: a reason to refuse before anything is evaluated (used by the
     production entry point when no valid evaluation time was given); gives R1 ``NO_TRADE``.
@@ -524,6 +529,8 @@ def _evaluate(
     output["inputs"]["price_reference"] = features["price"]
     output["features"] = _features_summary(features)
     market = classify_market(features, trusted=not diagnostic, parameters=parameters)
+    if sink is not None:
+        sink.update(candles=candles, features=features, market=market)
     core_undetermined = [
         name
         for name in ("trend_regime", "directional_bias")
@@ -755,7 +762,12 @@ def _evaluate_constructed(
     else:  # same single T5 run, EMA series kept for visualisation
         analysis = analyse_window(work, validation, include_series=True)
     result = _evaluate(
-        work, validation, analysis, provenance_mode="constructed", parameters=parameters
+        work,
+        validation,
+        analysis,
+        provenance_mode="constructed",
+        parameters=parameters,
+        sink=None if capture is None else capture.setdefault("t6", {}),
     )
     if capture is not None:
         capture["runs"] += 1

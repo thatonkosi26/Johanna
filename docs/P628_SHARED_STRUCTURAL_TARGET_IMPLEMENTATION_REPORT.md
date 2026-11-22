@@ -5,7 +5,9 @@
 
 ## 1. Executive verdict
 
-**__VERDICT__**
+**PARTIAL — IMPLEMENTATION COMPLETE WITH UNRESOLVED FAILURES**
+
+The implementation is complete and every target, TC6 and risk test passes. The verdict is PARTIAL only because Python 3.13 did not achieve three consecutive clean full runs: two different browser tests failed once each. Both are timing intermittents in polling and browser tests, not in code this phase changed (§8).
 
 - **The P6.2b.7 inconsistency is fixed.** T6 and Phase 4 now share one definition of a valid structural target: `johanna.analysis.targets.validate_structural_target`.
 - **TC6 no longer passes without a target.** Its three no-target branches now fail, so no R7 can be produced without valid target evidence.
@@ -146,7 +148,16 @@
 
 **Full suite, three consecutive runs each:**
 
-__FULLRUNS__
+| Run | Python 3.11 | Python 3.13 |
+|---|---|---|
+| 1 | **2,399 passed**, 1 skipped (9 min 21 s) | 2,398 passed, **1 failed**, 1 skipped: `test_browser_analysis::test_api_error_is_shown_and_other_pollers_continue` |
+| 2 | **2,399 passed**, 1 skipped (16 min 0 s) | 2,398 passed, **1 failed**, 1 skipped: `test_browser_overlay::test_repeated_toggling_adds_no_requests_timers_or_listeners` |
+| 3 | **2,399 passed**, 1 skipped (14 min 36 s) | **2,399 passed**, 1 skipped (14 min 32 s) |
+
+- **Python 3.11:** 3 of 3 runs clean.
+- **Python 3.13:** 1 of 3 runs clean.
+- **Not involved in any failure:** every test of the contract, TC6, Phase 4, risk, shadow and journal.
+- **The skip** is the existing, unchanged skip.
 
 ## 8. Regression results
 
@@ -162,7 +173,18 @@ __FULLRUNS__
   - **Cause:** once readiness loads, the Overview's operational notices showed the backend reason "broker execution is disabled by design". The test's placeholder guard forbids the phrase "broker execution" on the Overview, so the outcome depended on load timing.
   - **Fix:** the Overview words that notice itself ("Order placement is disabled by design: Johanna is manual-only."), keyed by its stable code. The test now **waits** for the notices, so the guard always covers them. The assertion is unchanged.
   - **Result:** 6 of 6 passes afterwards.
-- __REGRESSION_NOTES__
+- **Intermittent 1: `test_browser_analysis::test_api_error_is_shown_and_other_pollers_continue`** (Python 3.13, run 1).
+  - **What it saw:** the panel showed `backend_unreachable` instead of `internal_error`. The browser's `fetch` raised a network error (not a timeout, not an HTTP 500) against the per-test local server while the machine was under full-suite load.
+  - **Repeat result:** 10 of 10 passes in isolation.
+  - **Code involved:** none changed in this phase. The analysis API error path and `api.js` are untouched by P6.2b.8.
+  - **Status:** recorded as an environmental intermittent; root cause unconfirmed.
+- **Intermittent 2: `test_browser_overlay::test_repeated_toggling_adds_no_requests_timers_or_listeners`** (Python 3.13, run 2).
+  - **What it saw:** the timer count was 5 against an expected 4.
+  - **Repeat result:** it reproduces in isolation, **1 failure in 10**.
+  - **Likely cause:** a race in the test's measurement. `livePollingState().timers` counts pollers whose timer is armed, so a poller with a request in flight (timer `null`) at the first snapshot re-arms afterwards. The count then rises without any timer being added by the toggling. This is consistent with the overlay snapshot race already observed once in the earlier Phase 2 work.
+  - **Code involved:** none changed in this phase (polling, overlay and the test).
+  - **Status:** **unresolved.** A safe fix is to have the test wait until no poller is in flight before taking its snapshot. That is a test change, not done here, and needs approval.
+- **No failure was hidden, skipped or retried away,** and no assertion was weakened.
 
 ## 9. Ruff, formatting and syntax
 

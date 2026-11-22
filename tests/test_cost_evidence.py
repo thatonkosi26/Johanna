@@ -12,12 +12,15 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from risk_fixtures import (
     BUY_LEVEL,
+    PINNED_AT,
     PRODUCTION_COSTS,
     check_ids,
     envelope,
+    evidence_time,
     fixture_broker_terms,
     make_fake,
     negative_swap,
+    pinned_fake,
     propose,
     synthetic_terms,
 )
@@ -218,7 +221,12 @@ def test_holding_assumption_validation() -> None:
 
 # ====================================================================== swap integration
 def test_negative_swap_uses_the_live_rate_and_rollover_events() -> None:
-    result = propose(negative_swap(make_fake()), costs=synthetic_terms(holding_hours=7 * 24.0))
+    # PINNED_AT (mid-session): exactly one week of rollovers -- Wed x3, Thu, Fri, Mon, Tue
+    result = propose(
+        negative_swap(pinned_fake()),
+        costs=synthetic_terms(holding_hours=7 * 24.0, when=evidence_time(PINNED_AT)),
+        at=PINNED_AT,
+    )
     swap = result["costs"]["swap"]
     assert swap["rate_source"] == "live MT5 symbol specification"
     assert swap["per_rollover_per_lot"] == pytest.approx(-5.7)  # fake EURUSDc long rate
@@ -237,12 +245,15 @@ def test_positive_and_zero_swap_never_reduce_risk() -> None:
 
 
 def test_usdjpy_swap_uses_the_price_dependent_point_value() -> None:
-    env = envelope(level=(161.000, 161.100), pivot=158.300, atr=0.32, symbol="USDJPY")
+    env = envelope(
+        level=(161.000, 161.100), pivot=158.300, atr=0.32, symbol="USDJPY", evaluated_at=PINNED_AT
+    )
     result = propose(
-        negative_swap(make_fake(), "USDJPYc"),
+        negative_swap(pinned_fake(), "USDJPYc"),
         env=env,
         symbol="USDJPY",
-        costs=synthetic_terms(holding_hours=7 * 24.0),
+        costs=synthetic_terms(holding_hours=7 * 24.0, when=evidence_time(PINNED_AT)),
+        at=PINNED_AT,
     )
     swap = result["costs"]["swap"]
     point_value = 0.001 * 1000 * 100 / 159.119  # USC per point per lot at the bid

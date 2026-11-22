@@ -156,3 +156,31 @@ def test_existing_responses_are_unchanged(tmp_path) -> None:
     }
     _, quotes, _, _ = _call(api, "/api/market/quotes", "symbols=EURUSD")
     assert set(quotes) == {"status", "requested_at_utc", "connection", "quotes"}
+
+
+# ---------------------------------------------------------------- D-1: no bypass through the API
+def test_d1_the_strategy_parameter_cannot_bypass_the_coordinator(tmp_path) -> None:
+    from test_strategy_integration import both_bullish  # noqa: PLC0415
+
+    env = both_bullish()  # trend continuation preferred, breakout deferred
+    _, stub, _, api = _api(tmp_path, env=env)
+    status, body, _, _ = _call(
+        api, "/api/risk/proposal", "symbol=EURUSD&timeframe=H1&strategy=breakout_retest"
+    )
+    assert status == "200 OK" and body["status"] == "REJECTED" and body["proposal"] is None
+    assert {"area": "data", "id": "strategy_authorisation"} in [
+        {"area": r["area"], "id": r["id"]} for r in body["rejection_reasons"]
+    ]
+    auth = body["strategy_authorisation"]
+    assert auth["authorised"] is False and auth["preferred"] == "trend_continuation"
+    assert "deferred" in auth["reason"]
+    status, body, _, _ = _call(
+        api, "/api/risk/proposal", "symbol=EURUSD&timeframe=H1&strategy=trend_continuation"
+    )
+    assert status == "200 OK" and body["status"] == APPROVED
+    assert body["strategy_authorisation"]["authorised"] is True
+    status, body, _, _ = _call(
+        api, "/api/risk/proposal", "symbol=EURUSD&timeframe=H1&strategy=momentum_scalp"
+    )
+    assert status == "400 Bad Request"
+    assert len(stub.calls) == 2  # the unknown strategy never reached the analysis

@@ -1,7 +1,7 @@
 # Johanna — Current Status and Development Roadmap
 
 **Authoritative central status document.**
-**Last updated:** 2026-11-19 (status as of the P6.2b.8 implementation, full validation in progress)
+**Last updated:** 2026-11-20 (workday closeout: P6.2b.9/P6.2b.10 validation, non-gating trend-continuation diagnostics; see `docs/JOHANNA_TODAY_WORK_REPORT.md`)
 **Maintainer rule:** see §25, *Document maintenance*.
 
 > **Status vocabulary used throughout.** Every item is labelled with exactly one of the following. A higher status never implies a lower one was skipped, and a lower status never implies a higher one.
@@ -77,25 +77,47 @@ Johanna never places, modifies or closes orders (§2).
 
 ## 2. Current production state at a glance
 
+### 2.1 State dimensions (2026-11-20)
+
+| Dimension | State | Evidence |
+|---|---|---|
+| **Latest source state** | P6 … P6.2b.8 (structural-target contract, decision v2), B7.2 frontend, P6.2b.9 (`request_queue_size = 64`), P6.2b.10 (test-only clock pinning), today's non-gating `strategy_diagnostics` and the offline replay framework (`johanna.replay`) | working tree |
+| **Running backend** | PID 8436, `python -m johanna`, started **2026-11-20 08:21:03 UTC** by the user from their own `cmd.exe` window. It loaded the source as of that time: decision v2, B7.2, backlog 64. **It does not include today's `strategy_diagnostics`** (written after 08:21) | process start time vs file times; a production envelope at 08:29 carrying the v2-only `opposing_level_check` |
+| **Latest validated state** | See `docs/JOHANNA_DEPLOYMENT_AND_VALIDATION_REPORT.md`. All functional suites pass in every run (24 full-suite runs on 2026-11-20). The 3-consecutive-clean criterion was met on Python 3.13 at the end of the day (final code) but **not on Python 3.11**, because of Windows/Edge browser page-load intermittents (`ERR_NO_BUFFER_SPACE` family). They occur in parallel and sequential runs; no application defect was found | P6.2b.9, P6.2b.10 and closeout reports |
+| **Production journal schema** | **v6** (migrated 2026-11-19, P6.2b.6b). Source registers v1–v6 only, so a restart triggers no migration | `journal_store.MIGRATIONS`; P6.2b.6b report |
+| **Shadow scheduler** | **OFF**, last set by the user 2026-11-18 07:11 UTC. Not re-read today (the flag is in the journal); not changed by any work | P6.1 report |
+| **Monitoring / reconciliation** | Implemented; **not active**. `broker_monitoring.status()` reports `enabled: false`; activation not authorised | source; `/status` |
+| **Notifications** | Local inbox infrastructure only; **not active**; no external delivery | source |
+| **Automatic backups** | **Disabled** (no schedule). Pre-migration backups happen only during migrations | runbook |
+| **Execution** | Manual only. `autonomous_execution_active: false`; broker execution service disabled | `/status` (2026-11-20) |
+| **Strategy state** | Trend continuation: IMPLEMENTED, TESTED, DEPLOYED (decision v2); parameters **experimental, not validated**; non-gating diagnostics IMPLEMENTED (source), not deployed. Breakout-retest, range reversal and liquidity sweep: specified; executable implementation **BLOCKED** (no approved parameters) | `JOHANNA_FOUR_STRATEGY_SPECIFICATION.md` §J |
+| **Approved policy** | 0.5% per trade; 2% daily on min(balance, equity); net 1:2; fresh equity; verified costs; structural target; manual execution | `RiskPolicy` (unchanged) |
+| **Proposed / unapproved** | All `DecisionParameters` values (experimental); every improvement-register gate; strategies 2–4 parameters; cost evidence | registers |
+
+### 2.2 At a glance
+
 | Area | State | Label |
 |---|---|---|
-| Backend | Runs locally (`127.0.0.1:8765`); started and stopped **only by the user**. Last known user restart: 2026-11-19 10:34:48 UTC, for the v6 migration | OPERATIONAL |
+| Backend | Runs locally (`127.0.0.1:8765`); started and stopped by the user. Last restart: 2026-11-20 08:21:03 UTC (user) | OPERATIONAL |
 | MT5 connection | **Read-only** (quotes, bars, account, symbols, positions, history). No order functions are used | OPERATIONAL (read-only) |
 | Production journal schema | **v6 installed** (2026-11-19, P6.2b.6b) | MIGRATED (production) |
 | Shadow scheduler | **OFF** since 2026-11-18 07:11 UTC (user) | INACTIVE |
 | Monitoring and reconciliation | Implemented, **not active** | INACTIVE |
 | Notifications | Local inbox infrastructure only; **not active**; no external delivery | INACTIVE |
-| Automatic backups | **Disabled**: no backup schedule exists. Pre-migration backups are made automatically during migrations only | DISABLED |
-| Production `CostTerms` | **Empty**: no verified commission, slippage or holding assumption. Every proposal's net reward:risk is therefore UNVERIFIED and no proposal can be approved | EMPTY (by design until evidence is approved) |
+| Automatic backups | **Disabled** | DISABLED |
+| Production `CostTerms` | **Empty**: no verified commission, slippage or holding assumption. Every proposal's net reward:risk is UNVERIFIED and no proposal can be approved | EMPTY (by design until evidence is approved) |
 | Autonomous execution | **Disabled by design**; manual execution only | DISABLED |
 | Unattended operation | **Not permitted** (readiness reports blocking reasons) | NOT PERMITTED |
-| P6.2b.8 shared structural-target contract | **Approved. Implemented in source, uncommitted; full-suite validation in progress; NOT deployed** (§15) | IMPLEMENTED (source); validation pending |
-| B7.2 frontend shell | Implemented in source (uncommitted); **not deployed** until the user restarts the backend (§16) | IMPLEMENTED (source) |
+| P6.2b.8 shared structural-target contract | Implemented, tested and **deployed** (running since 2026-11-20 08:21 UTC); **formal user acceptance pending** (§15) | DEPLOYED |
+| B7.2 frontend shell | Implemented, tested, **deployed** with the same restart; `docs/B72_IMPLEMENTATION_REPORT.md` placeholders still unfilled (§16) | DEPLOYED |
+| P6.2b.9 backlog (`request_queue_size = 64`) | Implemented, tested, **deployed** with the same restart; user approval of the P6.2b.9 report not recorded | DEPLOYED |
+| Trend-continuation diagnostics (`strategy_diagnostics`) | Implemented and tested in source; **not deployed** (restart checklist: deployment report §9.3) | IMPLEMENTED (source), TESTED |
+| Historical replay framework (`johanna.replay`) | Implemented and tested on **synthetic data only**; offline (not served by the backend); real-data replay (TC-I2) awaits archive-access approval; no strategy performance validated | IMPLEMENTED (source), TESTED (offline) |
 
 **Source control:**
 - The working tree is on branch `phase-2.1-live-market-analysis`.
-- The latest commit is `dea1208` ("V1 overlay, Phase 3 account intelligence, Phase 4 risk, P5.0 design, P5.1 journal").
-- Everything from P6 onwards is **uncommitted** (per the session-start git status). Committing is done only when the user asks.
+- The latest commit is `fdf662e` ("P6 shadow evaluation, cost evidence, schema v5/v6, operations, B7.2 frontend, P6.2b.8 target contract"), pushed at the user's request on 2026-11-19.
+- Changes since that commit (P6.2b.9, P6.2b.10, today's diagnostics and documents) are **uncommitted**. Committing is done only when the user asks.
 
 ---
 
@@ -112,7 +134,8 @@ Johanna never places, modifies or closes orders (§2).
 | Account intelligence | `account_intelligence.py` | Account, instruments, exposure, money conversion |
 | Risk | `risk_engine.py` (pure), `risk_service.py` | Phase 4 construction, validation, sizing and the cost gate |
 | Costs | `cost_evidence.py`, `cost_policy.py` | Structured cost evidence and broker-terms fingerprints |
-| Journal | `journal_store.py`, `decision_journal.py`, `trade_logbook.py`, `trade_links.py`, `evidence.py`, `backups.py` | Encrypted SQLite journal (HMAC audit chain), decisions, risk assessments, trade logbook, backups |
+| Cost research (inert) | `costs/` (`models`, `validation`, `spread`, `commission`, `swap`, `slippage`, `conversion`, `calculator`, `repository`, `reporting`, `research`) | Research-only transaction-cost evidence and calculator (2026-11-21). Not imported by trading, risk, the application or replay (test-enforced); no real evidence loaded. See `docs/JOHANNA_TRANSACTION_COST_EVIDENCE_MODULE.md` |
+| Journal | `journal_store.py`, `decision_journal.py`, `trade_logbook.py`, `trade_links.py`, `evidence.py`, `backups.py` | SQLite journal (**not encrypted**) with a separate HMAC key and a tamper-evident audit chain; decisions, risk assessments, trade logbook, backups |
 | Shadow | `shadow_evaluation.py`, `shadow_intents.py` | Scheduled closed-candle evaluation and shadow trade intents (research only) |
 | Operations | `operations.py`, `broker_monitoring.py`, `reconciliation.py`, `notifications.py` | Readiness, monitoring, reconciliation and the notification inbox (inactive) |
 | Application and API | `application.py`, `api.py` | Lifecycle, read-only JSON API, static assets |
@@ -243,7 +266,7 @@ Strategy expansion (§18) must **not** weaken any of these safeguards.
 ## 9. P5 journal and audit infrastructure
 
 **IMPLEMENTED, TESTED, DEPLOYED.**
-- **Storage:** an encrypted SQLite decision journal (`trading_journal.sqlite3` plus its key file), with an HMAC audit chain, integrity checks and fail-closed startup states. These include `corrupt_database`, `orphaned_key` and `restore_required` (see `docs/operations-runbook.md`).
+- **Storage:** a SQLite decision journal (`trading_journal.sqlite3`; **the database is not encrypted**) plus a separate HMAC key file. The HMAC audit chain is tamper-evident, not tamper-proof (no external anchor). Integrity checks and fail-closed startup states include `corrupt_database`, `orphaned_key` and `restore_required` (see `docs/operations-runbook.md`).
 - **Decisions:**
   - Analyses are recorded as decisions.
   - Identical analyses are deduplicated by fingerprint into **observations**.
@@ -282,6 +305,7 @@ Strategy expansion (§18) must **not** weaken any of these safeguards.
 - **Swap:** live MT5 rates, an approved holding assumption, and broker rollover events. Credits are never counted in Johanna's favour.
 - **Production `COST_TERMS` is empty.** All live proposals are therefore UNVERIFIED (net reward:risk unverified), and no proposal can be approved.
 - **Populating cost terms** requires user-approved evidence. That is a separate, explicitly authorised step (§17).
+- **Research cost module (2026-11-21):** `src/johanna/costs/` adds spread, commission, swap, slippage and conversion evidence with provenance and a fail-closed calculator, for research only. It is **inactive**: it changes neither `COST_TERMS` nor any risk or replay result. No real broker cost has been verified (`docs/JOHANNA_TRANSACTION_COST_EVIDENCE_MODULE.md`).
 
 ---
 
@@ -351,9 +375,11 @@ P6.2b.8 requires **no** schema change.
 - TC6 passed in three no-target cases, while Phase 4 rejects every one of them.
 - The recommended fix was Option C: a shared structural-target contract.
 
-### 15.2 P6.2b.8 — APPROVED; IMPLEMENTED (source); validation in progress; NOT DEPLOYED
+### 15.2 P6.2b.8 — APPROVED; IMPLEMENTED; TESTED; DEPLOYED (2026-11-20); user acceptance pending
 
-> **Accuracy note.** The task brief for this document described P6.2b.8 as "approved but implementation pending". At the time of writing, the implementation **already exists in the working tree** (uncommitted). It was carried out under the user's P6.2b.8 brief on 2026-11-19. Its validation is **not complete**: the focused and regression runs passed (712 tests on each of Python 3.11 and 3.13), and the three full-suite runs per Python version were still running when this document was written. It has **not** been reviewed or accepted by the user, **not** committed and **not** deployed. Report: `docs/P628_SHARED_STRUCTURAL_TARGET_IMPLEMENTATION_REPORT.md` (its verdict and full-run results are pending).
+
+> **Update 2026-11-20.** The user restarted the backend at 08:21:03 UTC, so decision v2 and the contract are **deployed** (a production envelope from 08:29 carries the v2-only `opposing_level_check`). Follow-up validation: P6.2b.9 (browser backlog fix, `docs/P629_BACKLOG_CORRECTION_AND_FINAL_VALIDATION_REPORT.md`), P6.2b.10 (clock-deterministic risk tests, Windows socket investigation, `docs/P6210_WINDOWS_SOCKET_AND_CLOCK_TEST_VALIDATION_REPORT.md`) and the closeout (`docs/JOHANNA_DEPLOYMENT_AND_VALIDATION_REPORT.md`). An independent re-review on 2026-11-20 found the contract, TC6 and Phase 4 usage consistent and fail-closed. Formal acceptance is the user's decision. The note below is the original 2026-11-19 text.
+> **Accuracy note.** The task brief for this document described P6.2b.8 as "approved but implementation pending". At the time of writing, the implementation **already exists in the working tree** (uncommitted). It was carried out under the user's P6.2b.8 brief on 2026-11-19. Validation: the focused and regression runs passed (712 tests on each of Python 3.11 and 3.13). Full suite: Python 3.11 was clean 3 of 3; Python 3.13 was clean 1 of 3, with two browser timing intermittents in code this phase didn't touch (P628 report §8). P628 verdict: **PARTIAL — IMPLEMENTATION COMPLETE WITH UNRESOLVED FAILURES**. It has **not** been reviewed or accepted by the user, **not** committed and **not** deployed. Report: `docs/P628_SHARED_STRUCTURAL_TARGET_IMPLEMENTATION_REPORT.md`.
 
 **What is implemented in source:**
 - **Shared contract** `johanna.analysis.targets.validate_structural_target`:
@@ -364,7 +390,7 @@ P6.2b.8 requires **no** schema change.
 - **Unchanged:** all risk safeguards and thresholds. No reward:risk filtering was added to T6, and no alternative target methods were introduced.
 
 **Still required before it is operational:**
-- the full-suite results;
+- a decision on the two Python 3.13 browser intermittents;
 - user review and acceptance;
 - a commit, when the user asks;
 - a user-controlled restart (deployment).
@@ -376,7 +402,7 @@ P6.2b.8 requires **no** schema change.
 | Phase | Scope | Label |
 |---|---|---|
 | B7.1 | Frontend coverage, UX and workflow audit (`docs/B71_*.md`) | COMPLETE (documentation) |
-| B7.2 | Application shell, grouped navigation, Overview, native ES-module architecture, read-only scheduler display, System Control Centre, Positions and Evidence pages | IMPLEMENTED (source), TESTED (focused runs); full runs folded into P6.2b.8 validation; **NOT DEPLOYED** (the running backend serves the old asset allowlist, so reloading the dashboard before a restart can break it) |
+| B7.2 | Application shell, grouped navigation, Overview, native ES-module architecture, read-only scheduler display, System Control Centre, Positions and Evidence pages | IMPLEMENTED, TESTED (every full-suite run); **DEPLOYED** with the user's 2026-11-20 08:21 UTC restart; report placeholders unfilled |
 | B7.3 | Market Analysis, Decisions & Risk, cost readiness | PROPOSED (roadmap) |
 | B7.4 | Trade Journal | PROPOSED |
 | B7.5 | Positions & Reconciliation, Notifications (read-only) | PROPOSED |
@@ -397,7 +423,7 @@ All items below are **PROPOSED** unless stated otherwise. They remain standing o
 
 | # | Workstream | Depends on | Label |
 |---|---|---|---|
-| 1 | Complete and deploy P6.2b.8 | full validation, user review, restart | IMPLEMENTED (source); pending |
+| 1 | Complete and deploy P6.2b.8 | full validation, user review, restart | DEPLOYED 2026-11-20; user acceptance pending |
 | 2 | TC6 / T4 observability: journal TC6 `evidence_id` and level, T4 reason codes | — | PROPOSED |
 | 3 | Approved cost evidence for production `CostTerms` (commission, slippage bound, holding assumptions) | user-approved evidence | PROPOSED |
 | 4 | Peer-aware T4 continuity (reduce `gap_unknown` R1); cent-symbol history depth (D1) | investigation | PROPOSED |
@@ -442,6 +468,8 @@ These four strategies are **standing future development objectives**, not option
   - target availability under the P6.2b.8 rule;
   - D1 coverage.
 - Any parameter change needs offline validation and explicit approval.
+
+> **Update 2026-11-21:** strategies 2–4 are IMPLEMENTED (source) and TESTED (synthetic), with a coordinated assessment and per-strategy Phase 4 construction, on provisional, unvalidated parameters. They are not deployed and not validated (`docs/JOHANNA_FOUR_STRATEGY_IMPLEMENTATION.md`). The 18.2–18.4 texts below describe the specification.
 
 ### 18.2 Breakout and retest — PROPOSED
 
@@ -552,9 +580,11 @@ These four strategies are **standing future development objectives**, not option
 | 8 | Old-code T4 FAIL rows without a reason (17 Nov) | LOW | Historical anomaly |
 | 9 | One R1 provenance failure (missing `broker_symbol`) | LOW | Open |
 | 10 | No automatic backups | MEDIUM | Proposed |
-| 11 | B7.2 not deployed; `docs/B72_IMPLEMENTATION_REPORT.md` placeholders unfilled | LOW | Pending |
+| 11 | B7.2 deployed 2026-11-20; `docs/B72_IMPLEMENTATION_REPORT.md` placeholders unfilled | LOW | Pending |
 | 12 | Intermittent browser test `test_browser_account::test_zero_values_are_distinct_from_unavailable` (timed out once; 5/5 in isolation) | LOW | Recorded; unexplained |
-| 13 | P6.2b.8 and B7.2 changes uncommitted | INFO | Commit on user request |
+| 13 | P6.2b.8 and B7.2 committed and pushed in `fdf662e` (2026-11-19); P6.2b.9, P6.2b.10, diagnostics and documents since then uncommitted | INFO | Commit on user request |
+| 14 | Windows/Edge `ERR_NO_BUFFER_SPACE` browser intermittents under parallel full-suite load (no application defect found) | MEDIUM (validation) | Open — decision in `docs/JOHANNA_OUTSTANDING_WORK_REGISTER.md` |
+| 15 | Risk tests with deals timestamped from the real clock fail within 60 s after 00:00 UTC | LOW (test-only) | See the closeout reports |
 
 ---
 
@@ -593,14 +623,18 @@ Any form of execution remains a distant, separately approved step: demo account 
 | Phase 3 | Account intelligence | Complete, committed |
 | Phase 4 | Risk construction | Complete, committed |
 | P5.0 / P5.1 | Journal design and implementation | Complete, committed (`docs/phase-5-architecture.md`) |
-| P6 / P6.2a / P6.2b.1 | Shadow evaluation, risk corrections, cost evidence | Implemented, deployed (uncommitted) |
+| P6 / P6.2a / P6.2b.1 | Shadow evaluation, risk corrections, cost evidence | Implemented, deployed (committed in `fdf662e`) |
 | Phase 2 (schema v5) / P6.2b.3 | v5 registration and production migration | Migrated |
 | P6.2b.4 | Operational reliability and reconciliation | Implemented (inactive) |
 | P6.2b.5 / 6a / 6a.1 / 6b | v6 registration, preflight, identity check, production migration | **v6 migrated 2026-11-19** |
-| B7.1 / B7.2 | Frontend audit; shell and architecture | B7.1 complete; B7.2 implemented, not deployed |
+| B7.1 / B7.2 | Frontend audit; shell and architecture | B7.1 complete; B7.2 implemented, deployed 2026-11-20 |
 | P6 investigation / P6.1 | Opportunity detection (source and production aggregate) | Complete |
 | P6.2b.7 | Offline candidate-to-risk consistency investigation | Complete |
-| P6.2b.8 | Shared structural-target contract | Approved; implemented in source; validation pending; not deployed |
+| P6.2b.8 | Shared structural-target contract | Approved; implemented; tested; deployed 2026-11-20; acceptance pending |
+| P6.2b.9 | Browser connection backlog (`request_queue_size = 64`) | Implemented; tested; deployed 2026-11-20 (PARTIAL report) |
+| P6.2b.10 | Clock-deterministic risk tests; Windows socket investigation | Test-only; PARTIAL report |
+| 2026-11-20 workday | Non-gating trend-continuation diagnostics; four-strategy spec §J; documentation accuracy | Implemented (source), tested; see closeout reports |
+| 2026-11-20 end of day | Historical replay framework (synthetic validation); acceptance matrix; browser validation policy proposal | Implemented (source), tested offline; not run on real data |
 | — | This status document created | 2026-11-19 |
 
-**Status vocabulary: what is implemented vs. operational.** Phases P6 onwards are uncommitted per the session-start git status. "Deployed" for them means the running backend loaded that working-tree code at the last user restart. It does not mean the code is committed.
+**Status vocabulary: what is implemented vs. operational.** P6 through P6.2b.8 and B7.2 are committed (`fdf662e`); later work is uncommitted. "Deployed" means the running backend loaded that working-tree code at the last user restart (2026-11-20 08:21 UTC). It does not mean the code is committed, and a capability implemented in source is not a service that has been activated.

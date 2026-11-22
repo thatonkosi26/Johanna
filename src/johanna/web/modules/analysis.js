@@ -1,4 +1,5 @@
 import { hooks } from "./hooks.js";
+import { strategiesMarkup } from "./strategies.js";
 import { ANALYSIS_EXPIRE_MS, ANALYSIS_TIMEFRAMES, POLL, state } from "./state.js";
 import { emptyState, esc, prefs, setInner, stamp, stampSeconds } from "./format.js";
 import { fetchJson, malformed } from "./api.js";
@@ -315,6 +316,7 @@ export function analysisFullMarkup() {
     </div>
     <section class="analysis-section"><h3>Market conditions</h3>${conditionRows(result.market_condition)}</section>
     <section class="analysis-section"><h3>Trend-continuation setup</h3>${setupMarkup(result.opportunity, decision)}</section>
+    ${strategiesMarkup(envelope)}
     <details class="analysis-details"><summary>Technical details</summary>
       ${kv("Provenance", esc(`${analysisValue(result.inputs?.provenance?.mode)} · ${analysisValue(result.inputs?.provenance?.content_binding)}`))}
       ${kv("Snapshot", esc(`${analysisValue(envelope.snapshot?.snapshot_id)} · ${analysisValue(envelope.snapshot?.upstream_status)} · ${analysisValue(envelope.snapshot?.source)}`))}

@@ -153,6 +153,8 @@ def test_envelope_shape_and_snapshot_summary() -> None:
         "window_validation",  # additive T4 diagnostic field
         "result",
         "overlay",  # additive visualisation payload (overlay V1 phase 2)
+        "strategy_diagnostics",  # additive, non-gating evidence (TC-I1 etc.)
+        "strategies",  # four-strategy suite + coordination (additive)
     }
     assert set(envelope["service"]) == {
         "joined_in_flight",
@@ -610,6 +612,13 @@ def test_module_imports_only_the_live_service_contract_t6_and_stdlib() -> None:
         "johanna.analysis.decision",  # the accepted T6 entry point
         "johanna.analysis.engine",  # SUPPORTED_TIMEFRAMES constant only
         "johanna.analysis.snapshot",  # T2 evaluate_snapshot, for the diagnostic data age
+        # pure, non-gating diagnostics over the finished T6 result (no live calls; never read by
+        # T6 or Phase 4; reads the Phase 4 policy constants only)
+        "johanna.strategy_diagnostics",
+        # the four-strategy suite: pure strategies over the objects T6 itself used, and the
+        # read-only coordinated assessment (never read by T6; Phase 4 constants only)
+        "johanna.analysis.strategies",
+        "johanna.strategy_coordination",
     }
     calls = {
         node.func.attr

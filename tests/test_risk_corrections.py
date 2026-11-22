@@ -12,6 +12,7 @@ from fake_mt5 import READ_ONLY_CALLS
 from risk_fixtures import (
     BUY_LEVEL,
     INTRADAY_HOURS,
+    PINNED_AT,
     PRODUCTION_COSTS,
     SELL_LEVEL,
     SELL_SYMBOLS,
@@ -19,11 +20,14 @@ from risk_fixtures import (
     StubAnalysis,
     check_ids,
     envelope,
+    evidence_time,
     make_fake,
     negative_swap,
+    pinned_fake,
     stack,
     synthetic_terms,
 )
+from test_market_analysis import FixedClock
 from test_risk_api import _api, _call
 
 from johanna import risk_engine
@@ -39,9 +43,11 @@ def terms(
     holding: int | None = 1,
     symbols=SYMBOLS,
     slippage: float | None = 0.0,
+    when: datetime | None = None,
 ) -> CostTerms:
     """Synthetic VERIFIED cost evidence (test-only). ``slippage``: points per side;
-    ``holding``: days held (0 = intraday, no rollover; None = no holding assumption)."""
+    ``holding``: days held (0 = intraday holding period; None = no holding assumption);
+    ``when``: approval time (default now; ``evidence_time(at)`` for a pinned evaluation)."""
     return synthetic_terms(
         commission=commission,
         slippage=slippage,
@@ -49,6 +55,7 @@ def terms(
         if holding is None
         else (INTRADAY_HOURS if holding == 0 else 24.0 * holding),
         symbols=symbols,
+        when=when,
     )
 
 
@@ -62,15 +69,29 @@ def fixed_rollovers(units: int):
     return charges
 
 
-def _day() -> datetime:
-    return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+def _day(at: datetime | None = None) -> datetime:
+    return (at or datetime.now(UTC)).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def run(fake=None, env=None, *, costs=VERIFIED_COSTS, symbol="EURUSD", requested=None) -> dict:
-    """The real two-stage engine (swap rollovers counted from the evaluation time)."""
-    fake = fake if fake is not None else make_fake()
-    env = env if env is not None else envelope(level=BUY_LEVEL)
-    live, account, _ = stack(fake, StubAnalysis())
+def run(
+    fake=None,
+    env=None,
+    *,
+    costs=None,
+    symbol="EURUSD",
+    requested=None,
+    at: datetime | None = None,
+) -> dict:
+    """The real two-stage engine (swap rollovers counted from the evaluation time).
+
+    ``at`` pins the evaluation instant (account/quote clock, envelope, day start); pass a
+    ``pinned_fake(at=at)`` with it. ``costs`` defaults to the synthetic verified terms, approved
+    one hour before the evaluation (``VERIFIED_COSTS`` for the real clock)."""
+    if costs is None:
+        costs = VERIFIED_COSTS if at is None else synthetic_terms(when=evidence_time(at))
+    fake = fake if fake is not None else (make_fake() if at is None else pinned_fake(at=at))
+    env = env if env is not None else envelope(level=BUY_LEVEL, evaluated_at=at)
+    live, account, _ = stack(fake, StubAnalysis(), clock=None if at is None else FixedClock(at))
     inputs = RiskInputs(
         symbol=symbol,
         timeframe="H1",
@@ -78,9 +99,9 @@ def run(fake=None, env=None, *, costs=VERIFIED_COSTS, symbol="EURUSD", requested
         analysis_error=None,
         account=account.summary(),
         instrument=account.instrument(symbol),
-        exposure={"status": "available", **live.exposure_read(_day())},
-        evaluated_at=datetime.now(UTC),
-        day_start_utc=_day(),
+        exposure={"status": "available", **live.exposure_read(_day(at))},
+        evaluated_at=at or datetime.now(UTC),
+        day_start_utc=_day(at),
         requested_symbol=requested,
         costs=costs,
     )
@@ -98,9 +119,12 @@ def sell_fake():
     return make_fake(SELL_SYMBOLS)
 
 
-def deal(kind: int, profit: float = 0.0, *, commission=0.0, swap=0.0, fee=0.0, ago=60) -> dict:
+def deal(
+    kind: int, profit: float = 0.0, *, commission=0.0, swap=0.0, fee=0.0, ago=60, at=None
+) -> dict:
+    """A closed deal ``ago`` seconds before now (or before a pinned ``at``)."""
     return {
-        "time": int(time.time()) - ago,
+        "time": int(time.time() if at is None else at.timestamp()) - ago,
         "type": kind,
         "entry": 1,
         "symbol": "EURUSDc",
@@ -197,8 +221,13 @@ def test_holding_period_and_triple_swap_cost(monkeypatch) -> None:
 
 
 def test_real_rollover_schedule_is_used_from_the_evaluation_time() -> None:
-    # a full week always contains the Wednesday triple (whatever the wall-clock time)
-    result = run(negative_swap(make_fake()), costs=terms(holding=7))
+    # a full week contains the Wednesday triple: 7 charges when evaluated mid-session (PINNED_AT,
+    # no rollover before the proposal expires); the boundary cases are in test_p6210_*.
+    result = run(
+        negative_swap(pinned_fake()),
+        costs=terms(holding=7, when=evidence_time(PINNED_AT)),
+        at=PINNED_AT,
+    )
     swap = result["costs"]["swap"]
     assert swap["charge_units"] == 7 and swap["rollovers"]["holiday_adjustments"] == "not_modelled"
     assert swap["cost_per_lot"] == pytest.approx(5.7 * 7)
@@ -291,44 +320,48 @@ def test_cost_terms_are_validated(change) -> None:
 # ====================================================================== F2 cost deals
 @pytest.mark.parametrize("kind", [4, 7, 8, 9, 10, 11, 17])
 def test_each_standalone_cost_deal_is_counted_once(kind) -> None:
-    fake = make_fake()
-    fake.deals = [deal(kind, -2.5)]
-    result = run(fake)
+    fake = pinned_fake()
+    fake.deals = [deal(kind, -2.5, at=PINNED_AT)]
+    result = run(fake, at=PINNED_AT)
     daily = result["daily_risk"]
     assert daily["realised_losses"] == 2.5
     assert daily["realised_breakdown"]["cost_deals"] == 2.5
-    fake.deals = [deal(kind, 2.5)]  # a refund never adds allowance
-    daily = run(fake)["daily_risk"]
+    fake.deals = [deal(kind, 2.5, at=PINNED_AT)]  # a refund never adds allowance
+    daily = run(fake, at=PINNED_AT)["daily_risk"]
     assert daily["realised_losses"] == 0.0 and daily["realised_breakdown"]["ignored_credits"] == 1
 
 
 @pytest.mark.parametrize("kind", [5, 12])
 def test_correction_and_interest_count_debits_only(kind) -> None:
-    fake = make_fake()
-    fake.deals = [deal(kind, -1.25), deal(kind, 4.0)]
-    daily = run(fake)["daily_risk"]
+    fake = pinned_fake()
+    fake.deals = [deal(kind, -1.25, at=PINNED_AT), deal(kind, 4.0, at=PINNED_AT)]
+    daily = run(fake, at=PINNED_AT)["daily_risk"]
     assert daily["realised_losses"] == 1.25
     assert daily["realised_breakdown"]["ambiguous_debits"] == 1.25
     assert daily["realised_breakdown"]["ignored_credits"] == 1
 
 
 def test_losing_and_winning_trades_with_attached_costs() -> None:
-    fake = make_fake()
-    fake.deals = [deal(1, -4.0, commission=-0.5, swap=-0.3, fee=-0.2)]  # one 5.00 loss
-    assert run(fake)["daily_risk"]["realised_losses"] == 5.0
-    fake.deals = [deal(1, 10.0, commission=-0.5, swap=-0.3, fee=-0.2)]  # net +9: no loss
-    assert run(fake)["daily_risk"]["realised_losses"] == 0.0
+    fake = pinned_fake()
+    fake.deals = [
+        deal(1, -4.0, commission=-0.5, swap=-0.3, fee=-0.2, at=PINNED_AT)
+    ]  # one 5.00 loss
+    assert run(fake, at=PINNED_AT)["daily_risk"]["realised_losses"] == 5.0
+    fake.deals = [
+        deal(1, 10.0, commission=-0.5, swap=-0.3, fee=-0.2, at=PINNED_AT)
+    ]  # net +9: no loss
+    assert run(fake, at=PINNED_AT)["daily_risk"]["realised_losses"] == 0.0
 
 
 def test_mixed_trades_and_cost_deals_without_double_counting() -> None:
-    fake = make_fake()
+    fake = pinned_fake()
     fake.deals = [
-        deal(1, -4.0, commission=-1.0),  # 5.00 (its own commission once)
-        deal(7, -2.0),  # a separate commission deal: 2.00, counted once more
-        deal(0, 6.0),  # a win: never replenishes
-        deal(4, -0.75),  # a charge
+        deal(1, -4.0, commission=-1.0, at=PINNED_AT),  # 5.00 (its own commission once)
+        deal(7, -2.0, at=PINNED_AT),  # a separate commission deal: 2.00, counted once more
+        deal(0, 6.0, at=PINNED_AT),  # a win: never replenishes
+        deal(4, -0.75, at=PINNED_AT),  # a charge
     ]
-    daily = run(fake)["daily_risk"]
+    daily = run(fake, at=PINNED_AT)["daily_risk"]
     assert daily["realised_losses"] == 7.75
     breakdown = daily["realised_breakdown"]
     assert (breakdown["trade_losses"], breakdown["cost_deals"]) == (5.0, 2.75)
@@ -336,9 +369,12 @@ def test_mixed_trades_and_cost_deals_without_double_counting() -> None:
 
 @pytest.mark.parametrize("kind", [2, 3, 6])
 def test_balance_credit_and_bonus_are_excluded(kind) -> None:
-    fake = make_fake()
-    fake.deals = [deal(kind, -500.0), deal(kind, 500.0)]  # a withdrawal and a deposit
-    daily = run(fake)["daily_risk"]
+    fake = pinned_fake()
+    fake.deals = [
+        deal(kind, -500.0, at=PINNED_AT),
+        deal(kind, 500.0, at=PINNED_AT),
+    ]  # a withdrawal and a deposit
+    daily = run(fake, at=PINNED_AT)["daily_risk"]
     assert daily["realised_losses"] == 0.0
     assert daily["realised_breakdown"]["excluded_operations"] == 2
 
@@ -355,9 +391,9 @@ def test_balance_credit_and_bonus_are_excluded(kind) -> None:
     ],
 )
 def test_incomplete_or_unclassified_deals_are_unverified(bad) -> None:
-    fake = make_fake()
-    fake.deals = [{**deal(4, -1.0), **bad}]
-    result = run(fake)
+    fake = pinned_fake()
+    fake.deals = [{**deal(4, -1.0, at=PINNED_AT), **bad}]
+    result = run(fake, at=PINNED_AT)
     assert result["daily_risk"]["status"] == "unverified" and result["status"] == UNVERIFIED
     assert "deals" in check_ids(result, "unverified")
 
@@ -369,15 +405,18 @@ def test_unclassified_deal_without_amount_is_ignored() -> None:
 
 
 def test_daily_allowance_after_cost_deals() -> None:
-    fake = make_fake()
-    fake.deals = [deal(4, -10.0), deal(17, -6.34)]  # 16.34 + 3.66 = 20.00 exactly
-    result = run(fake)
+    fake = pinned_fake()
+    fake.deals = [
+        deal(4, -10.0, at=PINNED_AT),
+        deal(17, -6.34, at=PINNED_AT),
+    ]  # 16.34 + 3.66 = 20.00 exactly
+    result = run(fake, at=PINNED_AT)
     assert result["status"] == APPROVED
     assert (
         result["daily_risk"]["remaining"] == 3.66 and result["daily_risk"]["remaining_after"] == 0.0
     )
-    fake.deals = [deal(4, -10.0), deal(17, -6.35)]
-    assert "volume_minimum" in check_ids(run(fake))
+    fake.deals = [deal(4, -10.0, at=PINNED_AT), deal(17, -6.35, at=PINNED_AT)]
+    assert "volume_minimum" in check_ids(run(fake, at=PINNED_AT))
 
 
 # ====================================================================== F3 broker symbols

@@ -26,7 +26,20 @@ from johanna.risk_service import RiskService
 # no verified commission, slippage or holding assumption (COST_TERMS), so live proposals stay
 # UNVERIFIED. P6.2b.1: structured components with explicit currency, unit and basis.
 SYNTHETIC_SYMBOLS = ("EURUSDc", "GBPUSDc", "USDJPYc")
-INTRADAY_HOURS = 1e-6  # a ~4 ms holding window: no rollover can fall inside it in practice
+# A ~4 ms holding period. The swap window still runs from the evaluation time to the proposal's
+# entry expiry (the next candle close, H-2) plus this period, so a rollover CAN fall inside it
+# when the next close is at or after the daily rollover; tests whose expected costs assume no
+# rollover therefore evaluate at PINNED_AT (P6.2b.10).
+INTRADAY_HOURS = 1e-6
+
+# P6.2b.10: a fixed evaluation instant for tests whose expected swap depends on where the
+# daily rollover falls (17:00 New York / 22:00 London; 22:00 UTC in November). Wednesday
+# 18 November 2026, 12:00:30 UTC is mid-session: from it to the next H1 close (13:00) there is
+# no rollover, and 168 h from that close holds exactly one week of rollovers (Wed x3, Thu, Fri,
+# Mon, Tue = 7 charges). Injected through the existing clock parameters -- the broker fake's
+# ``now``, the service ``clock``, the envelope's ``evaluated_at`` and the evidence approval
+# time -- never by patching the global clock.
+PINNED_AT = datetime(2026, 11, 18, 12, 0, 30, tzinfo=UTC)
 
 
 def synthetic_terms(
@@ -167,6 +180,16 @@ def envelope(
     now = evaluated_at or datetime.now(UTC)
     r["evaluated_at_utc"] = iso(now)
     r["as_of_utc"] = iso(now.replace(minute=0, second=0, microsecond=0))
+    # The suite belongs to the same (re-timed) analysis. Its records are otherwise the genuine
+    # pipeline's: the coordinator authorises trend continuation (ratio ~6.7 to T6's own level),
+    # so ``level``/``pivot`` edits below exercise Phase 4's own revalidation and arithmetic.
+    # Tests of coordinator refusals build consistent suites explicitly (D-1).
+    suite = (env.get("strategies") or {}).get("suite")
+    if isinstance(suite, dict):
+        suite["as_of_utc"] = r["as_of_utc"]
+        suite["symbol"] = symbol
+        for record in suite.get("results", {}).values():
+            record["as_of_utc"] = r["as_of_utc"]
     if level is not None:
         tc6 = next(c for c in r["opportunity"]["checklist"] if c["id"] == "TC6_clearance")
         tc6["selected_level"] = {
@@ -224,9 +247,22 @@ def make_fake(symbols: dict | None = None, **kwargs) -> FakeMT5:
     return FakeMT5(symbols=copy.deepcopy(symbols or BUY_SYMBOLS), **kwargs)
 
 
+def pinned_fake(symbols: dict | None = None, at: datetime = PINNED_AT, **kwargs) -> FakeMT5:
+    """A fake broker whose ticks and server clock read ``at`` (quotes stay fresh at ``at``)."""
+    return make_fake(symbols, now=at.timestamp, **kwargs)
+
+
+def evidence_time(at: datetime | None) -> datetime | None:
+    """Synthetic evidence approved one hour before a pinned evaluation (None: the default)."""
+    return None if at is None else at - timedelta(hours=1)
+
+
 def stack(fake: FakeMT5, analysis: StubAnalysis, *, running=None, clock=None, **risk_kwargs):
+    """The live, account and risk services over ``fake``. A ``clock`` is injected everywhere
+    the stack reads the time -- including the adapter's future-timestamp guard -- so a pinned
+    evaluation never depends on the real clock (P6.2b.10); ``None`` keeps the real clock."""
     live = LiveMarketService(
-        adapter_factory=lambda: MetaTrader5Adapter(mt5_module=fake),
+        adapter_factory=lambda: MetaTrader5Adapter(mt5_module=fake, clock=clock),
         terminal_running=running or (lambda: fake.running),
         reconnect_interval=0,
         clock=clock,
@@ -235,13 +271,29 @@ def stack(fake: FakeMT5, analysis: StubAnalysis, *, running=None, clock=None, **
     return live, account, RiskService(analysis, account, live, clock=clock, **risk_kwargs)
 
 
-def propose(fake=None, env=None, symbol="EURUSD", timeframe="H1", costs=None, **kwargs) -> dict:
+def propose(
+    fake=None,
+    env=None,
+    symbol="EURUSD",
+    timeframe="H1",
+    costs=None,
+    *,
+    at: datetime | None = None,
+    **kwargs,
+) -> dict:
     """One proposal through the real service. ``costs`` defaults to the synthetic verified
     terms so sizing/daily/broker tests reach the approval branch; pass PRODUCTION_COSTS to
-    see the production behaviour (net reward:risk unverified)."""
-    fake = fake if fake is not None else make_fake()
-    env = env if env is not None else envelope(level=BUY_LEVEL)
-    costs = VERIFIED_COSTS if costs is None else costs
+    see the production behaviour (net reward:risk unverified).
+
+    ``at`` pins the evaluation instant: the service clock reads ``at`` and the default fake,
+    envelope and evidence are built for it. A caller passing its own ``fake`` or ``costs``
+    with ``at`` must build them with ``pinned_fake(at=at)`` / ``evidence_time(at)``."""
+    fake = fake if fake is not None else (make_fake() if at is None else pinned_fake(at=at))
+    env = env if env is not None else envelope(level=BUY_LEVEL, evaluated_at=at)
+    if costs is None:
+        costs = VERIFIED_COSTS if at is None else synthetic_terms(when=evidence_time(at))
+    if at is not None:
+        kwargs.setdefault("clock", FixedClock(at))
     _, _, risk = stack(fake, StubAnalysis(env), costs=costs, **kwargs)
     return risk.proposal(symbol, timeframe)
 

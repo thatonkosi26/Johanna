@@ -19,10 +19,16 @@ ACCESS_LOGGER = logging.getLogger("johanna.access")
 
 class ExclusiveWSGIServer(ThreadingMixIn, WSGIServer):
     """Threaded (a slow MT5 request never blocks other requests) and refuses to share a
-    port: without ``allow_reuse_address = False`` Windows lets a second backend bind it."""
+    port: without ``allow_reuse_address = False`` Windows lets a second backend bind it.
+
+    ``request_queue_size`` is the listen backlog. The ``socketserver`` default of 5 is too
+    small for the dashboard: the browser opens parallel connections for its ES modules
+    (25 plus ``app.js``) and live polls, and Windows *refuses* (rather than delays) connections
+    beyond a full backlog, so one refused module leaves the page unrendered (P6.2b.9)."""
 
     allow_reuse_address = False
     daemon_threads = True
+    request_queue_size = 64
 
 
 class LoggingRequestHandler(WSGIRequestHandler):

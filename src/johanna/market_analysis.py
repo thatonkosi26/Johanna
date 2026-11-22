@@ -43,6 +43,9 @@ from johanna.analysis.decision import (
 )
 from johanna.analysis.engine import SUPPORTED_TIMEFRAMES
 from johanna.analysis.snapshot import evaluate_snapshot
+from johanna.analysis.strategies import evaluate_strategies
+from johanna.strategy_coordination import coordinate
+from johanna.strategy_diagnostics import trend_continuation_diagnostics
 
 LOGGER = logging.getLogger("johanna.market_analysis")
 ANALYSIS_TIMEFRAMES = SUPPORTED_TIMEFRAMES  # H1, H4, D1 (the accepted T6 scope)
@@ -180,6 +183,12 @@ class MarketAnalysisService:
             "window_validation": _window_validation(evaluated["validation"], result),
             "result": result,
             "overlay": overlay_payload(result, evaluated["validation"], captured),
+            # Additive, non-gating evidence (TC-I1 etc.): computed from the finished result;
+            # never read by T6 or Phase 4; the result above is not modified.
+            "strategy_diagnostics": trend_continuation_diagnostics(result),
+            # Additive: all four strategies on the same validated market (the objects T6 used),
+            # plus the coordinated assessment. Never read by T6; the result above is unchanged.
+            "strategies": _strategies(result, captured),
         }
 
     def _envelope(self, computation: dict[str, Any], *, joined: bool) -> dict[str, Any]:
@@ -202,7 +211,23 @@ class MarketAnalysisService:
             "result": copy.deepcopy(result) if joined else result,
             # Additive (overlay V1 phase 2): visualisation data from the same evaluation.
             "overlay": copy.deepcopy(computation["overlay"]) if joined else computation["overlay"],
+            "strategy_diagnostics": copy.deepcopy(computation["strategy_diagnostics"])
+            if joined
+            else computation["strategy_diagnostics"],
+            "strategies": copy.deepcopy(computation["strategies"])
+            if joined
+            else computation["strategies"],
         }
+
+
+def _strategies(result: Any, captured: dict[str, Any]) -> dict[str, Any]:
+    """The four-strategy suite and its coordination; fails closed to an error record."""
+    try:
+        suite = evaluate_strategies(result or {}, captured.get("t6"), captured.get("analysis"))
+        return {"status": "available", "suite": suite, "coordination": coordinate(suite)}
+    except Exception as exc:  # never break the analysis response; reported, not hidden
+        LOGGER.exception("strategy suite failed")
+        return {"status": "error", "reason": f"{type(exc).__name__}: {exc}"}
 
 
 def _data_age_ms(snapshot: Any, analysed_at: datetime) -> float | None:

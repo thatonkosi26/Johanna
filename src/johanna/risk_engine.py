@@ -109,7 +109,23 @@ UNVERIFIED = "UNVERIFIED"
 # 2: P6.2a -- final budget check (M1), data-quality classifications (M3), version evidence (M4)
 # 3: P6.2b.1 -- structured cost evidence, timeframe holding assumptions, broker rollover events
 # 4: P6.2b.8 -- independent structural-target revalidation through the shared contract
-RISK_ENGINE_VERSION = 4
+# 5: four-strategy suite (2026-11-21) -- any qualified strategy's candidate (structure reference
+#    + selected level) is constructed by the same Phase 4 path; opposing qualified candidates
+#    (coordination CONFLICT_NO_PREFERENCE, spec §E RQ-X-2) block every proposal
+# 6: D-1 (2026-11-22) -- only the coordinator-authorised candidate (final state
+#    CANDIDATE_FOR_PHASE4_REVIEW and ``preferred`` == the requested strategy) may be constructed;
+#    deferred, tied, below-minimum, no-candidate and not-evaluable states are refused
+# 7: H-1 (2026-11-22) -- the coordination is recomputed inside the engine; an analysis without
+#    a valid suite (the former legacy trend-continuation path) is refused
+RISK_ENGINE_VERSION = 7
+AUTHORISING_STATE = "CANDIDATE_FOR_PHASE4_REVIEW"
+TREND_CONTINUATION = "trend_continuation"
+STRATEGY_IDS = (
+    "trend_continuation",
+    "breakout_retest",
+    "range_reversal",
+    "liquidity_sweep_reversal",
+)
 # Agreed freshness policy for approved cost evidence: older (or undated) evidence fails closed.
 COST_TERMS_MAX_AGE = MAX_EVIDENCE_AGE
 COST_TERMS_UNAVAILABLE = "unavailable"
@@ -242,6 +258,7 @@ class RiskInputs:
     policy: RiskPolicy = field(default=RISK_POLICY)
     requested_symbol: str | None = None  # as requested (pair or broker symbol, e.g. EURUSDc)
     costs: CostTerms = field(default=COST_TERMS)
+    strategy_id: str = TREND_CONTINUATION  # which strategy's candidate to construct
 
 
 # ====================================================================== helpers
@@ -260,17 +277,24 @@ def _parse(value: Any) -> datetime | None:
 
 
 def _target_check(setup: dict[str, Any], direction: str, entry: float) -> dict[str, Any]:
-    """Revalidate the TC6 level with the shared contract; never trusts the checklist result.
+    """Revalidate the TC6 level (or, for strategies 2-4, the strategy's ``selected_level``) with
+    the shared contract; never trusts the strategy's own check result.
 
     The minimum strength is T6's default ``min_level_strength``, or the envelope's own declared
     value when that is a stricter (higher) finite number -- never lower than the default."""
-    opportunity = setup.get("opportunity")
-    checklist = opportunity.get("checklist") if isinstance(opportunity, Mapping) else None
-    items = checklist if isinstance(checklist, Sequence) and not isinstance(checklist, str) else []
-    tc6 = next(
-        (c for c in items if isinstance(c, Mapping) and c.get("id") == "TC6_clearance"), None
-    )
-    level = tc6.get("selected_level") if tc6 is not None else None
+    strategy = setup.get("strategy")
+    if isinstance(strategy, Mapping):
+        level = strategy.get("selected_level")
+    else:
+        opportunity = setup.get("opportunity")
+        checklist = opportunity.get("checklist") if isinstance(opportunity, Mapping) else None
+        items = (
+            checklist if isinstance(checklist, Sequence) and not isinstance(checklist, str) else []
+        )
+        tc6 = next(
+            (c for c in items if isinstance(c, Mapping) and c.get("id") == "TC6_clearance"), None
+        )
+        level = tc6.get("selected_level") if tc6 is not None else None
     minimum = DEFAULT_DECISION_PARAMETERS.min_level_strength
     params = (setup.get("result") or {}).get("parameters")
     declared = params.get("decision") if isinstance(params, Mapping) else None
@@ -654,6 +678,8 @@ def _setup(inputs: RiskInputs, r: _Result) -> dict[str, Any] | None:
     ):
         r.check("data", "analysis_fresh", "unverified", "T6 evaluation missing or too old")
         return None
+    if inputs.strategy_id != TREND_CONTINUATION:
+        return _strategy_setup(inputs, r, envelope, result)
     if decision.get("outcome") != "TRADE_CANDIDATE":
         r.check(
             "data",
@@ -674,12 +700,241 @@ def _setup(inputs: RiskInputs, r: _Result) -> dict[str, Any] | None:
     setup_id = f"{opportunity.get('setup')}:{direction}:{r.data['setup']['snapshot_id']}"
     r.data["setup"]["setup_id"] = setup_id
     r.check("data", "t6_candidate", "passed", f"T6 R7 trade candidate ({direction})")
+    if _coordination_blocks(envelope, result, r, TREND_CONTINUATION):
+        return None
     features = result.get("features") or {}
     return {
         "direction": direction,
         "features": features,
         "opportunity": opportunity,
         "result": result,
+    }
+
+
+_STATE_REASONS = {
+    "NO_CANDIDATE": "the coordinator found no qualified candidate on this candle",
+    "NOT_EVALUABLE": "the coordinator could not evaluate the strategies on this candle",
+    "CANDIDATES_TIED": "candidates are tied on every ranking criterion: none is authorised "
+    "(no tie-breaking by strategy identity)",
+    "BELOW_ESTIMATED_MINIMUM": "the best estimated structural ratio is below the Phase 4 "
+    "minimum: no candidate is authorised",
+}
+
+
+def _authorisation(
+    r: _Result,
+    strategy_id: str,
+    *,
+    authorised: bool,
+    state: str | None,
+    preferred: str | None,
+    reason: str,
+    check_id: str = "strategy_authorisation",
+) -> bool:
+    """Record the coordinator decision both as a Phase 4 check and as a structured,
+    amount-free ``strategy_authorisation`` block (API response and journal evidence).
+    Returns True when construction is blocked."""
+    r.check("data", check_id, "passed" if authorised else "failed", reason)
+    r.data["strategy_authorisation"] = {
+        "strategy_id": strategy_id,
+        "authorised": authorised,
+        "coordinator_state": state,
+        "preferred": preferred,
+        "check": check_id,
+        "reason": reason,
+    }
+    return not authorised
+
+
+def _recompute_coordination(suite: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The coordinator's decision recomputed **inside the engine** from the suite (H-1), so no
+    caller -- service, shadow or direct Python -- can supply a coordination that is trusted.
+    ``None`` when the suite is malformed. Imported at call time: ``strategy_coordination`` is a
+    pure module that itself imports this one (policy and cost terms)."""
+    from johanna.strategy_coordination import coordinate  # noqa: PLC0415 (import cycle)
+
+    results = suite.get("results")
+    if not isinstance(results, Mapping) or not results:
+        return None
+    if not all(isinstance(rec, Mapping) for rec in results.values()):
+        return None
+    try:
+        fresh = coordinate(suite)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    return fresh if isinstance(fresh.get("final"), Mapping) else None
+
+
+def _coordination_blocks(
+    envelope: Mapping[str, Any], result: Mapping[str, Any], r: _Result, strategy_id: str
+) -> bool:
+    """D-1 / H-1: only the coordinator-authorised candidate may be constructed (fail closed).
+
+    Every proposal -- trend continuation included -- needs the analysis's strategy suite:
+    - no suite, an unavailable or malformed suite, or a suite not from this analysis (snapshot
+      and candle, both present): refused;
+    - the coordination is **recomputed here** from the suite; a missing supplied coordination,
+      or one whose final state or preferred candidate differs from the recomputation (stale or
+      altered), is refused;
+    - ``CONFLICT_NO_PREFERENCE``: every proposal refused (spec §E, RQ-X-2);
+    - otherwise the recomputed final state must be ``CANDIDATE_FOR_PHASE4_REVIEW`` with
+      ``preferred`` equal to the requested strategy; anything else (deferred, tied, below
+      minimum, no candidate, not evaluable) is refused with the coordinator's own reason.
+    There is no uncoordinated path.
+    """
+
+    def refuse(reason: str, state: str | None = None, preferred: str | None = None) -> bool:
+        return _authorisation(
+            r, strategy_id, authorised=False, state=state, preferred=preferred, reason=reason
+        )
+
+    if "strategies" not in envelope:
+        return refuse(
+            "the analysis carries no strategy suite: every proposal, trend continuation "
+            "included, requires coordinator authorisation"
+        )
+    block = envelope.get("strategies")
+    if not isinstance(block, Mapping) or block.get("status") != "available":
+        detail = block.get("reason") if isinstance(block, Mapping) else None
+        return refuse(
+            "four-strategy coordination unavailable for this analysis"
+            + (f" ({detail})" if detail else "")
+            + ": no candidate can be authorised"
+        )
+    suite = block.get("suite")
+    if not isinstance(suite, Mapping):
+        return refuse("the strategy suite is malformed: no candidate can be authorised")
+    snapshot_id = (result.get("inputs") or {}).get("snapshot_id")
+    as_of = result.get("as_of_utc")
+    if (
+        not snapshot_id
+        or not as_of
+        or suite.get("snapshot_id") != snapshot_id
+        or suite.get("as_of_utc") != as_of
+    ):
+        return refuse(
+            "the strategy coordination is not from this analysis (snapshot or candle differs "
+            "or is missing): no candidate can be authorised"
+        )
+    fresh = _recompute_coordination(suite)
+    if fresh is None:
+        return refuse("the strategy suite is malformed: the coordination cannot be recomputed")
+    supplied = block.get("coordination")
+    final = fresh["final"].get("state")
+    preferred = fresh.get("preferred")
+    if not isinstance(supplied, Mapping):
+        return refuse(
+            "the analysis carries no coordination to confirm: no candidate can be authorised",
+            final,
+            preferred,
+        )
+    if (supplied.get("final") or {}).get("state") != final or supplied.get(
+        "preferred"
+    ) != preferred:
+        return refuse(
+            "the supplied coordination does not match its recomputation from the suite "
+            "(stale or altered): no candidate can be authorised",
+            final,
+            preferred,
+        )
+    coordination = fresh
+    if final == "CONFLICT_NO_PREFERENCE":
+        return _authorisation(
+            r,
+            strategy_id,
+            authorised=False,
+            state=final,
+            preferred=None,
+            check_id="strategy_conflict",
+            reason="opposing qualified strategy results on this candle (spec §E, RQ-X-2): no "
+            "automatic construction for either direction",
+        )
+    if final == AUTHORISING_STATE and preferred == strategy_id:
+        return _authorisation(
+            r,
+            strategy_id,
+            authorised=True,
+            state=final,
+            preferred=preferred,
+            reason=f"{strategy_id} is the coordinator-authorised candidate for this candle",
+        )
+    deferred = next(
+        (
+            d.get("reason")
+            for d in coordination.get("deferred") or []
+            if isinstance(d, Mapping) and d.get("strategy_id") == strategy_id
+        ),
+        None,
+    )
+    if final == AUTHORISING_STATE:
+        why = f"deferred: {deferred}" if deferred else f"the authorised candidate is {preferred}"
+    else:
+        why = _STATE_REASONS.get(final, f"coordination state {final!r} authorises nothing")
+        if deferred and final in ("CANDIDATES_TIED", "BELOW_ESTIMATED_MINIMUM"):
+            why = f"{why} ({deferred})"
+    return _authorisation(
+        r,
+        strategy_id,
+        authorised=False,
+        state=final,
+        preferred=preferred,
+        reason=f"{strategy_id} is not authorised by the coordinator: {why}",
+    )
+
+
+def _strategy_setup(
+    inputs: RiskInputs, r: _Result, envelope: Mapping[str, Any], result: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """A strategy 2-4 candidate from the envelope's four-strategy suite (same snapshot)."""
+    sid = inputs.strategy_id
+    block = envelope.get("strategies")
+    suite = block.get("suite") if isinstance(block, Mapping) else None
+    strategy = ((suite or {}).get("results") or {}).get(sid) if isinstance(suite, Mapping) else None
+    setup = r.data["setup"]
+    setup["setup"] = sid
+    if sid not in STRATEGY_IDS:
+        r.check("data", "strategy_candidate", "failed", f"unknown strategy {sid!r}")
+        return None
+    if not isinstance(strategy, Mapping):
+        r.check(
+            "data",
+            "strategy_candidate",
+            "unverified",
+            f"no {sid} result in the analysis (four-strategy suite unavailable)",
+        )
+        return None
+    direction = strategy.get("direction")
+    setup["direction"] = direction
+    setup["strategy_version"] = strategy.get("strategy_version")
+    setup["parameter_set"] = strategy.get("parameter_set")
+    same_market = suite.get("snapshot_id") == (result.get("inputs") or {}).get(
+        "snapshot_id"
+    ) and strategy.get("as_of_utc") == result.get("as_of_utc")
+    trusted = (result.get("market_condition") or {}).get("trusted")
+    if (
+        strategy.get("setup_status") != "qualified"
+        or direction not in ("bullish", "bearish")
+        or not trusted
+        or not same_market
+    ):
+        why = (
+            "the strategy result is not from this analysis"
+            if not same_market
+            else f"{sid} is {strategy.get('setup_status')} "
+            f"({', '.join(strategy.get('reason_codes') or []) or 'no reason recorded'})"
+        )
+        r.check("data", "strategy_candidate", "failed", f"no qualified {sid} candidate: {why}")
+        return None
+    setup["setup_id"] = f"{sid}:{direction}:{setup['snapshot_id']}"
+    r.check("data", "strategy_candidate", "passed", f"{sid} qualified candidate ({direction})")
+    if _coordination_blocks(envelope, result, r, sid):
+        return None
+    return {
+        "direction": direction,
+        "features": result.get("features") or {},
+        "opportunity": None,
+        "result": result,
+        "strategy": strategy,
     }
 
 
@@ -869,14 +1124,36 @@ def _construct(
         # M3: missing indicator data, not a rule breach
         r.check("construction", "atr", "unverified", "ATR14 unavailable: no stop-loss buffer")
         return None
-    swings = features.get("swings") or {}
-    role = "L_last" if buy else "H_last"
-    pivot = next((p for p in swings.get("pivots") or [] if p.get("role") == role), None)
-    if not swings.get("usable") or pivot is None or not _finite(pivot.get("price")):
-        r.check(
-            "construction", "stop_structure", "failed", f"no confirmed {role} swing for a stop-loss"
-        )
-        return None
+    strategy = setup.get("strategy")
+    if isinstance(strategy, Mapping):  # strategies 2-4: their own structural reference
+        reference = strategy.get("structure_reference") or {}
+        role = reference.get("kind")  # e.g. retest_extreme, reaction_extreme, sweep_extreme
+        pivot = {
+            "role": reference.get("kind"),
+            "type": "low" if buy else "high",
+            "price": reference.get("price"),
+            "pivot_t": reference.get("t"),
+        }
+        if not _finite(pivot["price"]) or not reference.get("kind"):
+            r.check(
+                "construction",
+                "stop_structure",
+                "failed",
+                "no structure reference for a stop-loss in the strategy result",
+            )
+            return None
+    else:
+        swings = features.get("swings") or {}
+        role = "L_last" if buy else "H_last"
+        pivot = next((p for p in swings.get("pivots") or [] if p.get("role") == role), None)
+        if not swings.get("usable") or pivot is None or not _finite(pivot.get("price")):
+            r.check(
+                "construction",
+                "stop_structure",
+                "failed",
+                f"no confirmed {role} swing for a stop-loss",
+            )
+            return None
     entry = ask if buy else bid
     target_check = _target_check(setup, direction, entry)
     r.data["target_validation"] = {

@@ -8,12 +8,15 @@ from __future__ import annotations
 import pytest
 from risk_fixtures import (
     BUY_LEVEL,
+    PINNED_AT,
     PRODUCTION_COSTS,
     StubAnalysis,
     check_ids,
     envelope,
+    evidence_time,
     make_fake,
     negative_swap,
+    pinned_fake,
 )
 from test_risk_api import _api, _call
 from test_risk_corrections import deal, fixed_rollovers, run, terms
@@ -22,9 +25,9 @@ from johanna import risk_engine
 from johanna.risk_engine import APPROVED, REJECTED, UNVERIFIED
 
 
-def rich(equity: float = 100_000.0):
+def rich(equity: float = 100_000.0, at=None):
     # the swap safeguards in this file need the long swap to be a cost (fake default: zero)
-    fake = negative_swap(make_fake())
+    fake = negative_swap(make_fake() if at is None else pinned_fake(at=at))
     fake.account.update(balance=equity, equity=equity, margin_free=equity)
     return fake
 
@@ -102,14 +105,20 @@ def test_existing_cost_gate_behaviour_is_intact() -> None:
 
 
 # ====================================================================== B. cost-inclusive sizing
-def sized(fake=None, **cost_kwargs) -> dict:
-    result = run(fake if fake is not None else rich(), costs=terms(**cost_kwargs))
+def sized(fake=None, at=None, **cost_kwargs) -> dict:
+    """``at`` pins the evaluation instant (PINNED_AT for exact expected costs)."""
+    result = run(
+        fake if fake is not None else rich(at=at),
+        costs=terms(when=evidence_time(at), **cost_kwargs),
+        at=at,
+    )
     return result
 
 
 def test_commission_reduces_the_volume() -> None:
-    base = sized(commission=0.0, holding=0)
-    with_commission = sized(commission=20.0, holding=0)
+    # PINNED_AT: no rollover before the proposal expires, so the intraday swap is zero
+    base = sized(commission=0.0, holding=0, at=PINNED_AT)
+    with_commission = sized(commission=20.0, holding=0, at=PINNED_AT)
     assert base["sizing"]["volume"] == 1.36  # 500 / 366
     assert with_commission["sizing"]["volume"] == 1.29  # 500 / 386
     assert with_commission["sizing"]["loss_per_lot"]["total"] == pytest.approx(386.0)
@@ -132,7 +141,7 @@ def test_commission_and_swap_are_included_together(monkeypatch) -> None:
 
 
 def test_spread_is_counted_exactly_once() -> None:
-    result = sized(commission=20.0, holding=0, slippage=0.0)
+    result = sized(commission=20.0, holding=0, slippage=0.0, at=PINNED_AT)
     lpl = result["sizing"]["loss_per_lot"]
     assert lpl["price_component"] == 366.0  # ask entry to bid-triggered stop: spread inside
     assert lpl["total"] == pytest.approx(366.0 + 20.0)  # spread (8 per lot) not added again
@@ -148,7 +157,7 @@ def test_positive_swap_never_increases_the_budget_or_volume() -> None:
 
 
 def test_volume_is_always_rounded_down() -> None:
-    result = sized(commission=18.62, holding=0)  # 500 / 384.62 = 1.29998...
+    result = sized(commission=18.62, holding=0, at=PINNED_AT)  # 500 / 384.62 = 1.29998...
     assert result["sizing"]["theoretical_volume"] == pytest.approx(1.29998, abs=1e-5)
     assert result["sizing"]["volume"] == 1.29
 
@@ -239,9 +248,12 @@ def test_missing_or_stale_equity_prevents_sizing() -> None:
 
 
 def test_remaining_daily_allowance_binds_when_lower() -> None:
-    fake = rich(10_000.0)  # per-trade 50; daily limit 200
-    fake.deals = [deal(1, -190.0)]  # 10 left
-    result = run(fake, costs=terms(commission=20.0, holding=0))
+    # PINNED_AT: no intraday swap, and the loss falls inside the same trading day
+    fake = rich(10_000.0, at=PINNED_AT)  # per-trade 50; daily limit 200
+    fake.deals = [deal(1, -190.0, at=PINNED_AT)]  # 10 left
+    result = run(
+        fake, costs=terms(commission=20.0, holding=0, when=evidence_time(PINNED_AT)), at=PINNED_AT
+    )
     s = result["sizing"]
     assert s["risk_budget"] == 10.0 and s["risk_budget_basis"] == "remaining daily allowance"
     assert s["volume"] == 0.02  # 10 / 386 = 0.0259

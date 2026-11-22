@@ -19,6 +19,7 @@ from johanna.market_analysis import ANALYSIS_TIMEFRAMES
 from johanna.notifications import LIFECYCLE
 from johanna.operations import readiness
 from johanna.persistence import MAX_WATCHLIST, SYMBOL_PATTERN
+from johanna.risk_engine import STRATEGY_IDS
 from johanna.trade_logbook import LogbookError
 
 LOGGER = logging.getLogger("johanna.api")
@@ -77,6 +78,7 @@ _WEB_MODULES = (
     "chart",
     "analysis",
     "overlay",
+    "strategies",
     "panels",
     "account",
     "risk",
@@ -702,16 +704,20 @@ class BackendAPI:
         return {**self.application.journal_store.status(), **self.application.decisions.status()}
 
     def _risk_proposal(self, environ: dict, start_response: Callable) -> list[bytes]:
-        """Phase 4 proposed trade parameters (read-only). Only ``symbol`` and ``timeframe``
-        are read: the risk policy is fixed in code and cannot be set through the API."""
+        """Phase 4 proposed trade parameters (read-only). Only ``symbol``, ``timeframe`` and
+        ``strategy`` (which strategy's candidate; default trend continuation) are read: the risk
+        policy is fixed in code and cannot be set through the API."""
         query = parse_qs(environ.get("QUERY_STRING", ""))
         # The symbol keeps its case: a broker symbol such as EURUSDc is accepted (F3).
         symbol = query.get("symbol", [""])[0].strip()
         timeframe = query.get("timeframe", ["H1"])[0].strip().upper()
+        strategy = query.get("strategy", ["trend_continuation"])[0].strip()
         service = self.application.risk
         problem = (
             "invalid symbol"
             if not SYMBOL_PATTERN.fullmatch(symbol)
+            else "unknown strategy"
+            if strategy not in STRATEGY_IDS
             else service.supported(symbol, timeframe)
         )
         if problem:
@@ -720,7 +726,7 @@ class BackendAPI:
                 HTTPStatus.BAD_REQUEST,
                 {"error": "invalid_risk_request", "message": problem},
             )
-        payload = self.application.risk_proposal(symbol, timeframe)  # journals the assessment
+        payload = self.application.risk_proposal(symbol, timeframe, strategy)  # journaled
         return self._response(start_response, HTTPStatus.OK, payload)
 
     def _account_payload(self, start_response: Callable, payload: dict) -> list[bytes]:

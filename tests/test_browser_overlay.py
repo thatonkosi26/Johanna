@@ -292,20 +292,43 @@ def test_toggle_on_off_and_clean_chart_restored(page, served) -> None:
     assert page.evaluate("overlayState().draws") == state["draws"]  # disabled: no drawing
 
 
+# ``livePollingState().timers`` counts pollers whose timer is armed. A poller clears its timer
+# when a request starts and re-arms it only when the request finishes, so a request in flight
+# at the moment of reading makes the count transiently one lower. Read it only when no poller
+# is in flight; the idle check and the count happen in one evaluation (no timer can fire in
+# between), so a genuinely added timer still shows up.
+_IDLE_TIMERS = (
+    "(() => { const s = livePollingState();"
+    " const busy = Object.values(s).some(v => v !== null && typeof v === 'object' && v.inFlight);"
+    " return busy ? null : s.timers; })()"
+)
+
+
+def _idle_timer_count(page, timeout: float = 10.0) -> int:
+    deadline = time.monotonic() + timeout
+    while True:
+        count = page.evaluate(_IDLE_TIMERS)
+        if count is not None:
+            return count
+        if time.monotonic() > deadline:
+            raise AssertionError("live pollers never became idle")
+        time.sleep(0.02)
+
+
 def test_repeated_toggling_adds_no_requests_timers_or_listeners(page, served) -> None:
     url, _, stub = served
     _ready(page, url)
     kinds = ("click", "pointerdown", "pointermove", "pointerup", "wheel", "dblclick")
     before = {k: _listener_count(page, "document", k) for k in kinds}
     window_resize = _listener_count(page, "window", "resize")
-    timers = page.evaluate("livePollingState().timers")
+    timers = _idle_timer_count(page)
     calls = len(stub.calls)
     for _ in range(10):
         page.evaluate("document.querySelector('[data-overlay-mode=\"analysis\"]').click()")
         page.evaluate("document.querySelector('[data-overlay-mode=\"clean\"]').click()")
     assert {k: _listener_count(page, "document", k) for k in kinds} == before
     assert _listener_count(page, "window", "resize") == window_resize
-    assert page.evaluate("livePollingState().timers") == timers
+    assert _idle_timer_count(page) == timers
     assert len(stub.calls) == calls  # toggling never requests analysis
     assert page.evaluate("document.querySelectorAll('canvas').length") == 2
 

@@ -4,6 +4,7 @@ import { prefs, price, stampSeconds } from "./modules/format.js";
 import { CHART_PAD, candleAtX, candleEvidence, chartData, chartGeometry, chartKey, chartViewState, drawChart, goLive, mergeBars, renderChartArea } from "./modules/chart.js";
 import { analysisInterval, analysisStatus, refreshAnalysis } from "./modules/analysis.js";
 import { ANNOTATION_KEYS, annotationMenuMarkup, drawOverlay, overlayModel, overlayState, overlayToggleMarkup, setAnnotationMenu, setAnnotations, setOverlay } from "./modules/overlay.js";
+import { ANNOTATION_STRATEGIES, setStrategyFilter, strategyFilter, strategyFilterMarkup } from "./modules/strategies.js";
 import { confirmDecisionLink, decisionLinkMarkup, loadTrades, lots, openDecisionLink, renderDecisionLink, renderTrades, tradeAction } from "./modules/trades.js";
 import { loadShadow, loadShadowIntents, selectIntent } from "./modules/shadow.js";
 import { loadOps } from "./modules/control.js";
@@ -14,9 +15,9 @@ import { checkExpiry, livePolling, livePollingState, loadBars, loadQuotes, start
 import { loadPageData, renderNavigation, renderTopbar, showPage } from "./modules/navigation.js";
 
 // Late-bound references keeping the module graph acyclic (modules/hooks.js).
-Object.assign(hooks, { annotationMenuMarkup, decisionLinkMarkup, drawOverlay, livePolling, overlayToggleMarkup, renderChartArea, renderNavigation, renderTopbar });
+Object.assign(hooks, { annotationMenuMarkup, decisionLinkMarkup, drawOverlay, livePolling, overlayToggleMarkup, renderChartArea, renderNavigation, renderTopbar, strategyFilterMarkup });
 // Diagnostics used by the browser tests (formerly page globals); read-only use.
-Object.assign(window, { ANALYSIS_EXPIRE_MS, analysisStatus, loadQuotes, POLL, state, prefs, price, chartKey, candleEvidence, mergeBars, chartData, renderChartArea, CHART_PAD, chartGeometry, drawChart, candleAtX, chartViewState, overlayModel, overlayState, analysisInterval, stampSeconds, refreshAnalysis, lots, savePreferences, loadDashboard, checkExpiry, livePolling, startLivePolling, stopLivePolling, livePollingState, loadBars });
+Object.assign(window, { ANNOTATION_STRATEGIES, strategyFilter, ANALYSIS_EXPIRE_MS, analysisStatus, loadQuotes, POLL, state, prefs, price, chartKey, candleEvidence, mergeBars, chartData, renderChartArea, CHART_PAD, chartGeometry, drawChart, candleAtX, chartViewState, overlayModel, overlayState, analysisInterval, stampSeconds, refreshAnalysis, lots, savePreferences, loadDashboard, checkExpiry, livePolling, startLivePolling, stopLivePolling, livePollingState, loadBars });
 
 // ---------------------------------------------------------------- events
 document.addEventListener("click", async (event) => {
@@ -107,6 +108,9 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("change", (event) => {
   const annotation = event.target.closest?.("[data-annotation-key]");
   if (annotation) return setAnnotations({ [annotation.dataset.annotationKey]: annotation.checked });
+  // The strategy filter is separate: it never changes the annotation tickboxes.
+  const strategy = event.target.closest?.("[data-strategy-filter]");
+  if (strategy) return setStrategyFilter(strategy.value, () => { if (state.overlay.enabled) drawOverlay(); });
   if (event.target.id === "pair-select") savePreferences({ selected_currency_pair: event.target.value });
   if (event.target.id === "timeframe-select" || event.target.id === "settings-timeframe") savePreferences({ selected_chart_timeframe: event.target.value });
   if (event.target.id === "theme-select") savePreferences({ theme: event.target.value });

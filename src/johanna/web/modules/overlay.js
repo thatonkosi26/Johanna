@@ -2,6 +2,7 @@ import { state } from "./state.js";
 import { esc, prefs, setInner, stamp, stampSeconds, tz } from "./format.js";
 import { CHART_PAD, chartData, chartGeometry, chartKey, clamp, drawable, timeLabel } from "./chart.js";
 import { CHECK_RESULT_LABELS, OUTCOME_CLASS, OUTCOME_LABELS, analysisStatus, analysisValue, candidateNotice, codeLabel, humanize } from "./analysis.js";
+import { STRATEGY_COLOR, STRATEGY_LABEL, STRATEGY_TAG, annotationVisible, layerAllowed, strategyFilter, strategyLayer } from "./strategies.js";
 
 // ---------------------------------------------------------------- analysis overlay (V1)
 // A second canvas layered over #price-chart (pointer-events: none) showing the backend's existing
@@ -299,6 +300,13 @@ export function overlayModel(status, data, selection) {
       }
     }
   }
+  // Four-strategy evidence (levels, zones, events) from envelope.strategies; absent suite: none.
+  layers.strategy = [];
+  if (!provisional && envelope.strategies !== undefined) {
+    const strategy = strategyLayer(envelope, at);
+    layers.strategy = strategy.annotations;
+    skipped.push(...strategy.skipped);
+  }
   return { mode: provisional ? "provisional" : "current", reason: provisional ? "Provisional analysis: diagnostic only, nothing trusted." : null, layers, skipped, envelope };
 }
 
@@ -392,6 +400,7 @@ export function overlayPanelMarkup(model) {
     ...model.layers.checks.map((c) => `${c.id}: ${CHECK_RESULT_LABELS[c.result] ?? c.result} at ${stamp(c.t)} · observed ${analysisValue(c.observed)} vs ${analysisValue(c.threshold)}${c.detail ? ` · ${c.detail}` : ""}`),
     ...(model.layers.lines ?? []).map((line) => `${line.name} line: ${line.points.filter((p) => p.value != null).length} point(s)${model.mode === "provisional" ? " (PROVISIONAL)" : ""}, ${line.points.filter((p) => p.value != null && !p.converged).length} before convergence (dashed) · overlay.ema.${line.name}`),
     ...(model.layers.swings?.length ? [`Confirmed swings: ${model.layers.swings.length} (pivot time shown; each confirmed by the analysed close) · overlay.swings`] : []),
+    ...(model.layers.strategy ?? []).filter((a) => annotationVisible(a)).map((a) => `[${a.strategies.map((id) => STRATEGY_TAG[id]).join("/")}] ${a.label}${a.price != null ? ` ${analysisValue(a.price)}` : a.low != null ? ` ${analysisValue(a.low)}–${analysisValue(a.high)}` : ""} · strategies.${a.strategies[0]}`),
     ...(model.layers.coverage ? [`Historical lines and swings cover ${model.layers.coverage.count} analysed candle(s) from ${stamp(model.layers.coverage.first_t)}${model.layers.coverage.truncated ? " (the most recent part of the analysis window)" : ""}`] : []),
   ];
   const problems = model.skipped.filter((s) => !s.expected);
@@ -399,7 +408,11 @@ export function overlayPanelMarkup(model) {
   const skipped = (problems.length ? `<li class="overlay-skipped">${problems.length} element(s) not shown: ${esc(problems.map((s) => `${s.name ?? s.kind} (${s.reason})`).join("; "))}</li>` : "")
     + (outside.length ? `<li class="overlay-outside">Outside the loaded chart range (expected, not a data problem): ${esc(outside.map((s) => `${s.name ?? s.kind} (${s.reason})`).join("; "))}</li>` : "")
     + (state.overlay.last?.hiddenLabels?.length ? `<li class="overlay-outside">${state.overlay.last.hiddenLabels.length} label(s) hidden to avoid overlap; their markers and the entries above remain.</li>` : "");
-  const list = `<details class="overlay-details"><summary>Annotations (${items.length})</summary><ul>${items.map((text) => `<li>${esc(text)}</li>`).join("")}${skipped}</ul></details>`;
+  const filter = strategyFilter();
+  const filterNote = filter === "all"
+    ? ""
+    : `<div class="overlay-filter-note" data-strategy-filter-note="${esc(filter)}">Strategy filter: ${esc(STRATEGY_LABEL[filter])}. Showing its evidence and the layers it uses; market-wide context (status, last analysed candle) stays visible. The Annotations tickboxes are unchanged.</div>`;
+  const list = `${filterNote}<details class="overlay-details"><summary>Annotations (${items.length})</summary><ul>${items.map((text) => `<li>${esc(text)}</li>`).join("")}${skipped}</ul></details>`;
   const message = model.reason ? `<span class="overlay-message">${esc(model.reason)}</span>` : "";
   return `<div class="overlay-strip">${badge}${outcome}${facts}${zoneNote}${message}</div>${candidateNotice(decision)}<div class="overlay-times">${times}</div>${list}`;
 }
@@ -431,9 +444,13 @@ export function drawOverlay() {
   const viewport = state.chartViewport;
   const ratio = window.devicePixelRatio || 1;
   const prefs = annotationState().prefs;
+  const filter = strategyFilter();
+  // A layer is drawn when its (unchanged) tickbox is on AND the strategy filter allows it;
+  // with "All strategies" this is exactly the tickbox preference.
+  const on = (key) => prefs[key] !== false && layerAllowed(key, filter);
   const signature = JSON.stringify([width, height, ratio, document.documentElement.dataset.theme, tz(),
     viewport && [viewport.start, viewport.end, viewport.count, viewport.low, viewport.high],
-    model.mode, model.reason, model.envelope?.served_at_utc, model.envelope?.snapshot?.snapshot_id, prefs]);
+    model.mode, model.reason, model.envelope?.served_at_utc, model.envelope?.snapshot?.snapshot_id, prefs, filter]);
   if (canvas.__signature === signature) {
     if (panel) setInner(panel, overlayPanelMarkup(model));
     return;
@@ -451,6 +468,8 @@ export function drawOverlay() {
     mode: model.mode, reason: model.reason, annotations: drawn, skipped: model.skipped ?? [],
     snapshotId: model.envelope?.snapshot?.snapshot_id ?? null, hiddenLabels,
     hiddenLayers: ANNOTATION_KEYS.filter((key) => prefs[key] === false),
+    strategyFilter: filter,
+    filteredLayers: ANNOTATION_KEYS.filter((key) => prefs[key] !== false && !layerAllowed(key, filter)),
   };
   const style = getComputedStyle(document.documentElement);
   const color = (name) => style.getPropertyValue(name).trim();
@@ -473,7 +492,7 @@ export function drawOverlay() {
   const STATUS_BOTTOM = pad.top + 4 + OVERLAY_STATUS_HEIGHT;
   const statusText = OVERLAY_MODE_LABELS[model.mode] ?? model.mode;
   STATUS_BOX.w = Math.ceil(ctx.measureText(statusText).width) + 10;
-  if (prefs.statusLabel !== false) reserve({ ...STATUS_BOX, h: STATUS_BOX.h + OVERLAY_LABEL_GAP - LABEL_H });
+  if (on("statusLabel")) reserve({ ...STATUS_BOX, h: STATUS_BOX.h + OVERLAY_LABEL_GAP - LABEL_H });
   // place(text, candidates: [{x, y}] top-left of the text box) -> box or null
   const place = (kind, text, candidates) => {
     const w = Math.ceil(ctx.measureText(text).width) + 4;
@@ -486,7 +505,7 @@ export function drawOverlay() {
   };
   const labels = []; // [{priority, kind, text, candidates, draw(box)}], resolved after the shapes
   const drawStatus = () => {
-    if (prefs.statusLabel === false) return;
+    if (!on("statusLabel")) return;
     const tone = { current: "--green", provisional: "--amber", outdated: "--amber", unavailable: "--red" }[model.mode] ?? "--dim";
     ctx.save();
     ctx.globalAlpha = 1;
@@ -529,7 +548,7 @@ export function drawOverlay() {
       if (zone.zone_high < viewport.low || zone.zone_low > viewport.high) continue;
       const containing = zone.position === "contains";
       const key = containing ? "containsZones" : zone.side === "resistance" ? "resistanceZones" : "supportZones";
-      if (prefs[key] === false) continue;
+      if (!on(key)) continue;
       const top = y(zone.zone_high), bottom = y(zone.zone_low);
       const trusted = layers.zones.trusted;
       const toneVar = trusted ? (zone.side === "resistance" ? "--red" : "--green") : "--dim"; // untrusted: neutral grey
@@ -570,7 +589,7 @@ export function drawOverlay() {
   let warmupShown = false;
   const linesShown = [];
   for (const line of layers.lines ?? []) {
-    if (prefs[EMA_ANNOTATION[line.name]] === false) continue;
+    if (!on(EMA_ANNOTATION[line.name])) continue;
     const runs = [];
     let run = [], previous = null;
     for (const point of line.points) {
@@ -599,7 +618,7 @@ export function drawOverlay() {
   }
   // Pullback window (its own toggle), its EMA20/EMA50 values (the EMA toggles) and the TC4 candle.
   if (layers.pullback) {
-    if (prefs.pullback !== false) {
+    if (on("pullback")) {
       ctx.fillStyle = color("--accent");
       for (const row of layers.pullback.rows) {
         if (!visible(row.index)) continue;
@@ -608,7 +627,7 @@ export function drawOverlay() {
       }
     }
     for (const name of ["ema20", "ema50"]) {
-      if (prefs[name] === false) continue;
+      if (!on(name)) continue;
       const points = layers.pullback.rows.filter((row) => row[name] != null && visible(row.index)).sort((a, b) => a.index - b.index);
       if (points.length < 1) continue;
       ctx.strokeStyle = color(OVERLAY_EMA[name.toUpperCase()].color);
@@ -626,12 +645,12 @@ export function drawOverlay() {
     if (!visible(check.index) || !bars[check.index]) continue;
     const bar = bars[check.index];
     const cx = x(check.index);
-    if (check.id === "TC4_pullback" && prefs.tc4Outline !== false) {
+    if (check.id === "TC4_pullback" && on("tc4Outline")) {
       ctx.strokeStyle = color("--text");
       ctx.strokeRect(Math.round(cx - slot / 2) + 0.5, y(bar.h) - 3, Math.max(3, Math.round(slot) - 1), y(bar.l) - y(bar.h) + 6);
       drawn.push({ kind: "check_outline", id: check.id, t: check.t, x: cx });
     }
-    if (prefs[CHECK_ANNOTATION[check.id]] === false) continue;
+    if (!on(CHECK_ANNOTATION[check.id])) continue;
     const record = { kind: "check", id: check.id, result: check.result, t: check.t, x: cx, labelBox: null };
     drawn.push(record);
     const text = `${check.id.slice(0, 3)} ${CHECK_RESULT_LABELS[check.result] ?? check.result}`;
@@ -653,13 +672,13 @@ export function drawOverlay() {
   ctx.strokeStyle = color("--muted");
   for (const swing of layers.swings ?? []) {
     if (!visible(swing.index)) continue;
-    if (prefs[swing.type === "high" ? "swingHighs" : "swingLows"] === false) continue;
+    if (!on(swing.type === "high" ? "swingHighs" : "swingLows")) continue;
     const sx = x(swing.index), sy = y(swing.price) + (swing.type === "high" ? -6 : 6);
     ctx.beginPath(); ctx.arc(sx, sy, 2.5, 0, Math.PI * 2); ctx.stroke();
     drawn.push({ kind: "swing", id: swing.id, type: swing.type, t: swing.t, confirmed_at_utc: swing.confirmed_at_utc, x: sx, y: sy });
   }
   // Confirmed decision pivots.
-  if (prefs.decisionPivots !== false) {
+  if (on("decisionPivots")) {
     for (const pivot of layers.pivots) {
       if (!visible(pivot.index)) continue;
       const px = x(pivot.index), py = y(pivot.price);
@@ -680,9 +699,61 @@ export function drawOverlay() {
       });
     }
   }
+  // Four-strategy evidence: only annotations of the selected strategy (all when "All strategies"),
+  // each tagged with its strategy and drawn dashed so it is distinct from market-wide context.
+  for (const a of layers.strategy ?? []) {
+    if (!annotationVisible(a, filter)) continue;
+    const owner = a.strategies[0];
+    const tone = color(STRATEGY_COLOR[owner] ?? "--muted");
+    const tag = a.strategies.map((id) => STRATEGY_TAG[id]).join("/");
+    const text = `${tag} ${a.label}`;
+    const left = a.from != null && a.from >= viewport.start ? x(a.from) - slot / 2 : pad.left;
+    const record = { kind: `strategy_${a.kind}`, strategies: a.strategies, role: a.role, label: text, labelBox: null };
+    ctx.save();
+    ctx.strokeStyle = tone;
+    ctx.fillStyle = tone;
+    ctx.setLineDash([4, 3]);
+    let anchor = null;
+    if (a.kind === "zone") {
+      if (a.high < viewport.low || a.low > viewport.high) { ctx.restore(); continue; }
+      const top = y(a.high), bottom = y(a.low);
+      ctx.globalAlpha = 0.08; ctx.fillRect(left, top, endX - left, Math.max(1, bottom - top));
+      ctx.globalAlpha = 0.7; ctx.strokeRect(left + 0.5, top + 0.5, endX - left - 1, Math.max(1, bottom - top));
+      Object.assign(record, { low: a.low, high: a.high, top, bottom });
+      anchor = { x: left + 4, y: top - 12 };
+    } else if (a.kind === "line") {
+      if (a.price < viewport.low || a.price > viewport.high) { ctx.restore(); continue; }
+      const ly = y(a.price);
+      ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.moveTo(left, Math.round(ly) + 0.5); ctx.lineTo(endX, Math.round(ly) + 0.5); ctx.stroke();
+      Object.assign(record, { price: a.price, y: ly });
+      anchor = { x: endX - ctx.measureText(text).width - 10, y: ly - 12 };
+    } else if (a.kind === "marker") {
+      if (!visible(a.index)) { ctx.restore(); continue; }
+      const mx = x(a.index), my = y(a.price);
+      ctx.setLineDash([]); ctx.globalAlpha = 0.95;
+      ctx.beginPath(); ctx.moveTo(mx, my - 5); ctx.lineTo(mx + 5, my); ctx.lineTo(mx, my + 5); ctx.lineTo(mx - 5, my); ctx.closePath(); ctx.stroke();
+      Object.assign(record, { t: a.t, price: a.price, x: mx, y: my });
+      anchor = { x: mx + 7, y: my - 6 };
+    } else if (a.kind === "region") {
+      const from = Math.max(a.from, viewport.start), to = Math.min(a.to, viewport.end);
+      if (from > to) { ctx.restore(); continue; }
+      ctx.globalAlpha = 0.05; ctx.fillRect(x(from) - slot / 2, pad.top, slot * (to - from + 1), plotH);
+      Object.assign(record, { from: a.from, to: a.to });
+      anchor = { x: x(from) - slot / 2 + 2, y: pad.top + 2 };
+    }
+    ctx.restore();
+    drawn.push(record);
+    if (anchor) {
+      labels.push({
+        priority: 6, kind: record.kind, text,
+        candidates: [anchor, { x: anchor.x, y: anchor.y + LABEL_H + 1 }, { x: anchor.x, y: anchor.y - LABEL_H - 1 }],
+        draw: (box) => { ctx.save(); ctx.globalAlpha = 0.95; ctx.fillStyle = tone; ctx.fillText(text, box.x + 2, box.y + 9); ctx.restore(); record.labelBox = box; },
+      });
+    }
+  }
   // The last analysed candle (not the evaluation time, not the latest tick).
   if (visible(end)) {
-    if (prefs.endpointMarker !== false) {
+    if (on("endpointMarker")) {
       ctx.strokeStyle = color("--dim");
       ctx.setLineDash([2, 3]);
       ctx.beginPath(); ctx.moveTo(Math.round(endX) + 0.5, pad.top); ctx.lineTo(Math.round(endX) + 0.5, pad.top + plotH); ctx.stroke();
@@ -700,7 +771,7 @@ export function drawOverlay() {
     }
     // EMA tags anchored at the last analysed candle, labelled to its left (the analysed side).
     for (const ema of [...layers.ema].sort((a, b) => y(a.value) - y(b.value))) {
-      if (prefs[EMA_ANNOTATION[ema.name]] === false) continue;
+      if (!on(EMA_ANNOTATION[ema.name])) continue;
       const ey = y(ema.value);
       ctx.fillStyle = color(OVERLAY_EMA[ema.name].color);
       ctx.beginPath(); ctx.arc(x(end), ey, 2.5, 0, Math.PI * 2); ctx.fill();

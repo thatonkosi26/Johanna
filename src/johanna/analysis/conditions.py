@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from johanna.analysis import market_states as ms
 from johanna.analysis.features import (
     DEFAULT_DECISION_PARAMETERS,
     DecisionParameters,
@@ -57,7 +58,7 @@ def trend_regime(features: dict, trusted: bool, p: DecisionParameters) -> dict[s
     slope = features["slope50"]
     missing = [_missing(n, r) for n, r in (("ADX14", adx), ("slope50", slope)) if not r["usable"]]
     if missing:
-        return _dimension("undetermined", CORE, False, unavailable=missing)
+        return _dimension(ms.UNDETERMINED, CORE, False, unavailable=missing)
     a, s = adx["value"], slope["value"]
     if a >= p.adx_trend_min:
         adx_ev = evidence(
@@ -96,10 +97,10 @@ def trend_regime(features: dict, trusted: bool, p: DecisionParameters) -> dict[s
         t=features["last_t"],
     )
     if a >= p.adx_trend_min and not flat:
-        return _dimension("trending", CORE, trusted, supporting=[adx_ev, slope_ev])
+        return _dimension(ms.TRENDING, CORE, trusted, supporting=[adx_ev, slope_ev])
     if a <= p.adx_range_max and flat:
-        return _dimension("ranging", CORE, trusted, supporting=[adx_ev, slope_ev])
-    return _dimension("transitional", CORE, trusted, contradicting=[adx_ev, slope_ev])
+        return _dimension(ms.RANGING, CORE, trusted, supporting=[adx_ev, slope_ev])
+    return _dimension(ms.TRANSITIONAL, CORE, trusted, contradicting=[adx_ev, slope_ev])
 
 
 def directional_bias(features: dict, trusted: bool, p: DecisionParameters) -> dict[str, Any]:
@@ -114,7 +115,7 @@ def directional_bias(features: dict, trusted: bool, p: DecisionParameters) -> di
     )
     missing = [_missing(n, r) for n, r in needed if not r["usable"]]
     if missing:
-        return _dimension("undetermined", CORE, False, unavailable=missing, votes=[])
+        return _dimension(ms.UNDETERMINED, CORE, False, unavailable=missing, votes=[])
     e20, e50 = latest["EMA20"]["value"], latest["EMA50"]["value"]
     pdi, mdi = latest["ADX14"]["plus_di"], latest["ADX14"]["minus_di"]
     s = slope["value"]
@@ -157,16 +158,16 @@ def directional_bias(features: dict, trusted: bool, p: DecisionParameters) -> di
     ]
     cast = [v["vote"] for v in votes]
     if all(v == "bullish" for v in cast):
-        state = "bullish"
+        state = ms.BULLISH
     elif all(v == "bearish" for v in cast):
-        state = "bearish"
+        state = ms.BEARISH
     elif "bullish" in cast and "bearish" in cast:
-        state = "conflicting"
+        state = ms.CONFLICTING
     else:
-        state = "neutral"
-    if state in ("bullish", "bearish"):
+        state = ms.NEUTRAL
+    if state in (ms.BULLISH, ms.BEARISH):
         supporting, contradicting = votes, []
-    elif state == "conflicting":
+    elif state == ms.CONFLICTING:
         supporting, contradicting = [], [v for v in votes if v["vote"] != "neither"]
     else:
         supporting, contradicting = [], []
@@ -178,16 +179,16 @@ def directional_bias(features: dict, trusted: bool, p: DecisionParameters) -> di
 def trend_strength(features: dict, trusted: bool, p: DecisionParameters) -> dict[str, Any]:
     adx = features["latest"]["ADX14"]
     if not adx["usable"]:
-        return _dimension("undetermined", CONTEXT, False, unavailable=[_missing("ADX14", adx)])
+        return _dimension(ms.UNDETERMINED, CONTEXT, False, unavailable=[_missing("ADX14", adx)])
     a = adx["value"]
     if a < p.adx_range_max:
-        state = "weak"
+        state = ms.WEAK
     elif a < p.adx_trend_min:
-        state = "moderate"
+        state = ms.MODERATE
     elif a <= p.adx_extended:
-        state = "strong"
+        state = ms.STRONG
     else:
-        state = "extended"
+        state = ms.EXTENDED
     ev = evidence(
         "adx",
         a,
@@ -203,7 +204,7 @@ def volatility(features: dict, trusted: bool) -> dict[str, Any]:
     vol = features["volatility"]
     if not vol["usable"]:
         return _dimension(
-            "undetermined", CONTEXT, False, unavailable=[_missing("volatility_regime", vol)]
+            ms.UNDETERMINED, CONTEXT, False, unavailable=[_missing("volatility_regime", vol)]
         )
     detail = "T5 regime (T5 percentile thresholds, unchanged)"
     ev = evidence(
@@ -219,10 +220,14 @@ def volatility(features: dict, trusted: bool) -> dict[str, Any]:
 def momentum(features: dict, trusted: bool, p: DecisionParameters) -> dict[str, Any]:
     rsi = features["latest"]["RSI14"]
     if not rsi["usable"]:
-        return _dimension("undetermined", CONTEXT, False, unavailable=[_missing("RSI14", rsi)])
+        return _dimension(ms.UNDETERMINED, CONTEXT, False, unavailable=[_missing("RSI14", rsi)])
     r = rsi["value"]
     state = (
-        "overbought" if r >= p.rsi_overbought else "oversold" if r <= p.rsi_oversold else "neutral"
+        ms.OVERBOUGHT
+        if r >= p.rsi_overbought
+        else ms.OVERSOLD
+        if r <= p.rsi_oversold
+        else ms.NEUTRAL
     )
     ev = evidence(
         "rsi",
@@ -303,7 +308,7 @@ def location(features: dict, trusted: bool, p: DecisionParameters) -> dict[str, 
 def swing_structure(features: dict, trusted: bool) -> dict[str, Any]:
     swings = features["swings"]
     unavailable = []
-    if swings["state"] == "unavailable":
+    if swings["state"] == ms.SWING_UNAVAILABLE:
         unavailable = [{"input": "swing_sequence", "reason": swings["reason"]}]
     return _dimension(
         swings["state"],

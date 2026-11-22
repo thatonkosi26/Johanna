@@ -273,12 +273,15 @@ class JohannaApplication:
     def capture_analysis(self, envelope: object) -> None:
         self.decisions.capture_analysis(envelope, "analysis_request")
 
-    def risk_proposal(self, symbol: str, timeframe: str) -> dict[str, Any]:
-        """Phase 4 proposal, unchanged; afterwards its risk assessment is journaled against
-        the decision captured by the analysis made inside this same request."""
+    def risk_proposal(
+        self, symbol: str, timeframe: str, strategy_id: str = "trend_continuation"
+    ) -> dict[str, Any]:
+        """Phase 4 proposal for one strategy's candidate (default trend continuation); its risk
+        assessment is journaled against the decision captured by the analysis made inside this
+        same request."""
         token = LAST_CAPTURED_DECISION.set(None)
         try:
-            result = self.risk.proposal(symbol, timeframe)
+            result = self.risk.proposal(symbol, timeframe, strategy_id)
             self.decisions.capture_risk(result, LAST_CAPTURED_DECISION.get())
         finally:
             LAST_CAPTURED_DECISION.reset(token)

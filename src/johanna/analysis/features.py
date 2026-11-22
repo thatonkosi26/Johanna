@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from johanna.analysis import market_states as ms
 from johanna.analysis.continuity import TIMEFRAME_SECONDS
 from johanna.analysis.engine import DEFAULT_PARAMETERS as T5_PARAMETERS
 from johanna.analysis.engine import AnalysisParameters
@@ -156,6 +157,15 @@ def value_validity(
     return True, None
 
 
+def atr_validity(series: Sequence[float | None], index: int) -> tuple[bool, str | None]:
+    """T6's per-candle ATR14 rule (one definition, shared with the strategy context): present,
+    finite, converged at ``index`` (T5 seed-weight proxy) and strictly positive."""
+    p_atr = T5_PARAMETERS.atr_period
+    return value_validity(
+        series, index, 1.0 / p_atr, p_atr, T5_PARAMETERS.convergence_tolerance, positive=True
+    )
+
+
 def _component(component: Mapping[str, Any], diagnostic: bool) -> tuple[bool, str | None]:
     """Usability of a T5 latest-value component (see module docstring)."""
     status = component.get("status")
@@ -216,7 +226,7 @@ def swing_sequence(swings: Mapping[str, Any], usable: bool, reason: str | None, 
     pending = len(swings.get("pending") or [])
     if not usable:
         return {
-            "state": "unavailable",
+            "state": ms.SWING_UNAVAILABLE,
             "usable": False,
             "reason": reason,
             "pivots": [],
@@ -252,15 +262,15 @@ def swing_sequence(swings: Mapping[str, Any], usable: bool, reason: str | None, 
             missing.append(f"{len(highs)} confirmed swing high(s), 2 needed")
         if len(lows) < 2:
             missing.append(f"{len(lows)} confirmed swing low(s), 2 needed")
-        return {**result, "state": "unavailable", "reason": "; ".join(missing)}
+        return {**result, "state": ms.SWING_UNAVAILABLE, "reason": "; ".join(missing)}
     h_prev, h_last = highs[-2]["price"], highs[-1]["price"]
     l_prev, l_last = lows[-2]["price"], lows[-1]["price"]
     if h_last > h_prev and l_last > l_prev:
-        state = "higher_highs_higher_lows"
+        state = ms.HIGHER_HIGHS_HIGHER_LOWS
     elif h_last < h_prev and l_last < l_prev:
-        state = "lower_highs_lower_lows"
+        state = ms.LOWER_HIGHS_LOWER_LOWS
     else:
-        state = "mixed"
+        state = ms.MIXED
     return {**result, "state": state}
 
 
@@ -377,13 +387,12 @@ def compute_features(
         50: ema_series(closes, 50),
     }
     atr = atr_series(highs, lows, closes, T5_PARAMETERS.atr_period)
-    p_atr = T5_PARAMETERS.atr_period
 
     def ema_valid(period: int, j: int) -> tuple[bool, str | None]:
         return value_validity(series[period], j, 2.0 / (period + 1), period - 1, tol)
 
     def atr_valid(j: int) -> tuple[bool, str | None]:
-        return value_validity(atr, j, 1.0 / p_atr, p_atr, tol, positive=True)
+        return atr_validity(atr, j)
 
     # ---- slope50 = (EMA50_{n-1} - EMA50_{n-1-L}) / ATR_{n-1}
     lag = parameters.slope_lookback

@@ -27,6 +27,15 @@ Analysis fingerprint (decision identity; frozen architecture §3.3). SHA-256 of 
 - ``verdict`` — the T4 window-validation verdict;
 - ``states`` — the market-condition dimension states.
 
+Four-strategy suite (2026-11-21, additive): when the envelope carries ``strategies``, the
+evidence also stores every strategy's independent record (id, version, parameter set, status,
+applicability, direction, every evaluated check with its result, events, structure reference,
+selected level, reason codes, cautions, summary) and the coordinated assessment; and the
+fingerprint also covers each strategy's status/direction/reason codes and the coordination's
+final state, so a change in any strategy's conclusion is a new decision. Envelopes without
+``strategies`` keep exactly the previous evidence and fingerprint. No schema change: the
+evidence column is JSON.
+
 Deliberately excluded (vary between identical evaluations, not decision-significant):
 snapshot ids, evaluation/served timestamps, data age and timing, indicator and price values,
 the overlay payload and window-validation detail text. These stay out of decision identity; the
@@ -102,6 +111,69 @@ def _m(value: Any) -> Mapping[str, Any]:
     return value if isinstance(value, Mapping) else {}
 
 
+_EVIDENCE_CHECK_KEYS = ("id", "result", "observed", "threshold", "comparison", "t", "direction")
+
+
+def _strategy_records(block: Any) -> dict[str, Any] | None:
+    """JSON-safe, complete-enough journal records of the four strategies (None if absent)."""
+    block = _m(block)
+    if not block:
+        return None
+    if block.get("status") != "available":
+        return {"status": block.get("status"), "reason": block.get("reason"), "results": []}
+    suite, coordination = _m(block.get("suite")), _m(block.get("coordination"))
+    results = []
+    for sid in suite.get("order") or []:
+        r = _m(_m(suite.get("results")).get(sid))
+        results.append(
+            {
+                "strategy_id": sid,
+                "strategy_version": r.get("strategy_version"),
+                "parameter_set": r.get("parameter_set"),
+                "parameter_status": r.get("parameter_status"),
+                "setup_status": r.get("setup_status"),
+                "applicability": r.get("applicability"),
+                "direction": r.get("direction"),
+                "evidence": [
+                    {k: e.get(k) for k in _EVIDENCE_CHECK_KEYS if k in e}
+                    for e in r.get("evidence") or []
+                    if isinstance(e, Mapping)
+                ],
+                "events": list(r.get("events") or []),
+                "structure_reference": r.get("structure_reference"),
+                "selected_level": r.get("selected_level"),
+                "level_check": r.get("level_check"),
+                "reason_codes": [str(c) for c in r.get("reason_codes") or []],
+                "cautions": list(r.get("cautions") or []),
+                "limitations": list(r.get("limitations") or []),
+                "summary": r.get("summary"),
+            }
+        )
+    final = _m(coordination.get("final"))
+    return {
+        "status": "available",
+        "suite_version": suite.get("suite_version"),
+        "snapshot_id": suite.get("snapshot_id"),
+        "as_of_utc": suite.get("as_of_utc"),
+        "parameter_set": suite.get("parameter_set"),
+        "results": results,
+        "coordination": {
+            "coordination_version": coordination.get("coordination_version"),
+            "final_state": final.get("state"),
+            "reasons": list(final.get("reasons") or []),
+            "candidates": list(coordination.get("candidates") or []),
+            "agreement": coordination.get("agreement"),
+            "preferred": coordination.get("preferred"),
+            "deferred": list(coordination.get("deferred") or []),
+            "duplicates": list(coordination.get("duplicates") or []),
+            "ranking": [
+                {"strategy_id": x.get("strategy_id"), "score": x.get("score")}
+                for x in coordination.get("ranking") or []
+            ],
+        },
+    }
+
+
 def analysis_record(envelope: Mapping[str, Any]) -> dict[str, Any]:
     """Normalised, JSON-safe decision content from a T6 analysis envelope."""
     result = _m(envelope.get("result"))
@@ -150,19 +222,25 @@ def analysis_record(envelope: Mapping[str, Any]) -> dict[str, Any]:
     }
     direction = _DIRECTION.get(opportunity.get("direction"), "NONE")
     as_of = result.get("as_of_utc")
-    fingerprint = _sha256(
-        {
-            "symbol": symbol,
-            "timeframe": timeframe,
-            "as_of_utc": as_of,
-            "outcome": outcome,
-            "rule": decision.get("rule"),
-            "direction": direction,
-            "reasons": sorted(reasons),
-            "verdict": inputs.get("validation_verdict"),
-            "states": states,
-        }
-    )
+    identity = {
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "as_of_utc": as_of,
+        "outcome": outcome,
+        "rule": decision.get("rule"),
+        "direction": direction,
+        "reasons": sorted(reasons),
+        "verdict": inputs.get("validation_verdict"),
+        "states": states,
+    }
+    strategies = _strategy_records(envelope.get("strategies"))
+    if strategies is not None:
+        evidence["strategies"] = strategies
+        identity["strategies"] = [
+            [r["strategy_id"], r["setup_status"], r["direction"], sorted(r["reason_codes"])]
+            for r in strategies["results"]
+        ] + [["coordination", (strategies.get("coordination") or {}).get("final_state")]]
+    fingerprint = _sha256(identity)
     return {
         "symbol": symbol,
         "broker_symbol": result.get("broker_symbol"),
@@ -227,6 +305,12 @@ def risk_record(result: Mapping[str, Any]) -> dict[str, Any]:
             for key in ("max_risk_per_trade", "max_daily_risk", "min_reward_risk")
         },
     }
+    authorisation = _m(result.get("strategy_authorisation"))
+    if authorisation:  # D-1 (engine v6): the coordinator decision Phase 4 enforced (no amounts)
+        evidence["strategy_authorisation"] = {
+            key: authorisation.get(key)
+            for key in ("strategy_id", "authorised", "coordinator_state", "preferred", "check")
+        } | {"reason": authorisation.get("reason")}
     versions = _m(result.get("versions"))
     if versions:  # P6.2a M4 (results of earlier engine versions have none: evidence unchanged)
         evidence["versions"] = {
