@@ -95,13 +95,21 @@ def inside_protected_data(path: str | os.PathLike[str], project: Path = PROJECT)
     """True for any path inside the project's ``data/`` directory.
 
     The lexical check runs first, so a path naming ``data/`` is refused without touching the
-    filesystem; ``resolve`` then also catches links pointing into it."""
+    filesystem; ``resolve`` then also catches links pointing into it.
+
+    Comparison is case-insensitive on every platform (fail-closed): ``os.path.normcase`` folds
+    case only on Windows, yet macOS volumes are usually case-insensitive too, so ``DATA/`` may
+    be the protected directory itself."""
+
+    def fold(p: str) -> Path:
+        return Path(os.path.normcase(p).casefold())
+
     path = Path(path)
-    data = Path(os.path.normcase(os.path.normpath(os.path.abspath(project / "data"))))
-    lexical = Path(os.path.normcase(os.path.normpath(os.path.abspath(path))))
+    data = fold(os.path.normpath(os.path.abspath(project / "data")))
+    lexical = fold(os.path.normpath(os.path.abspath(path)))
     if lexical == data or data in lexical.parents:
         return True
-    resolved = Path(os.path.normcase(str(path.resolve())))
+    resolved = fold(str(path.resolve()))
     return resolved == data or data in resolved.parents
 
 
