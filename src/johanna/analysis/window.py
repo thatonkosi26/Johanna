@@ -417,6 +417,13 @@ def validate_window(
             price_codes = sorted(set(issues) & PRICE_ISSUES)
             if price_codes:
                 invalid.append({"t": _iso(moment), "issues": price_codes})
+            elif set(issues) - PRICE_ISSUES - TIMESTAMP_ISSUES or (
+                candle.get("valid") is False and not set(issues) & TIMESTAMP_ISSUES
+            ):
+                # T1 marks the candle not valid, or names an issue T4 does not know, and no
+                # recognised code explains it: an inconsistent quality record is unknown
+                # quality (fail closed), never an accepted candle
+                unknown_quality.append(_iso(moment))
     if invalid:
         price_reasons.append(
             _reason(
@@ -431,7 +438,7 @@ def validate_window(
             _reason(
                 "quality_unknown",
                 FAIL,
-                "candles without T1 quality information",
+                "candles without usable T1 quality information",
                 candles=sorted(set(unknown_quality)),
             )
         )

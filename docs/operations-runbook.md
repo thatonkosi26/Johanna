@@ -240,3 +240,22 @@ it loaded, so it is unaffected by the registration.
 
 Broker execution is disabled by design (`DisabledExecutionService` refuses every request).
 Shadow intents are hypothetical records and can never become orders.
+
+Roadmap Phase 1 (in source; the running backend serves the code from before these changes):
+
+- **Central policy.** Execution permission is decided only by `johanna.autonomy`.
+  `EXECUTION_POLICY_STATE` is hard-set to `DISABLED`, and no enabling state exists.
+- **Boundary refusal.** `DisabledExecutionService.submit` asks the policy first and raises
+  `ExecutionPermissionRefused`, whatever it is passed.
+- **Assembly and configuration.** The application refuses to start with any other execution
+  service, and `execution_enabled = true` in the configuration is refused.
+- **What cannot grant execution.** None of the following permits execution:
+  - the preferences `operating_mode` and `autonomous_execution_enabled`;
+  - a qualified strategy;
+  - the coordinator's `CANDIDATE_FOR_PHASE4_REVIEW`;
+  - Phase 4 `APPROVED_FOR_MANUAL_REVIEW`;
+  - an `eligible` activation decision (`johanna.activation`).
+- **Activation.** The activation policy reads journalled T4/TC6 evidence and decides
+  eligibility only. It gates nothing and writes nothing.
+- **Shadow scheduler.** It stays OFF unless you enable it explicitly; no code enables it
+  automatically, and a restart never enables it.

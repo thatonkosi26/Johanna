@@ -179,8 +179,8 @@ def test_m4_versions_are_reported_and_stable() -> None:
     second = propose(costs=PRODUCTION_COSTS)["versions"]
     assert first == second
     assert (
-        first["risk_engine_version"] == RISK_ENGINE_VERSION == 7
-    )  # 5 since the four-strategy suite
+        first["risk_engine_version"] == RISK_ENGINE_VERSION == 8
+    )  # 5 since the four-strategy suite; 7 H-1; 8 Phase 7 (exposure area, bounds mode)
     assert first["policy_fingerprint"] == policy_fingerprint(RISK_POLICY)
     assert first["policy_fingerprint"].startswith("sha256:")
     assert first["cost_terms_version"] == COST_TERMS_UNAVAILABLE == "unavailable"

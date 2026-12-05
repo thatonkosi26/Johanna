@@ -299,7 +299,7 @@ def test_range_reversal_is_not_applicable_in_a_trend() -> None:
     [
         ({"last_close": 1.1011}, None, "rr_confirmation_missing"),
         ({"reaction": (1.1020, 1.1025, 1.1015, 1.1018)}, None, "rr_no_reversal_evidence"),
-        ({}, (RANGE_SUPPORT, level(1.1020, 1.1025, [6, 16])), "rr_range_too_narrow"),
+        ({}, (RANGE_SUPPORT, level(1.1020, 1.1022, [6, 16])), "rr_range_too_narrow"),
     ],
 )
 def test_range_reversal_rejections(spec_kwargs, levels, code) -> None:
@@ -421,13 +421,32 @@ def qualified(sid, direction="bullish", *, ref=1.1000, level_=(1.1100, 1.1105), 
     }
 
 
+# A real "no setup formed" reason code that each strategy module emits on a non-qualified result
+# (exact-vocabulary correction, 2026-12-04: an unregistered code is an evaluation defect):
+# TC  TC4_pullback            -- T6 check TC4 failed (setups.py), carried by strategy_trend;
+# BR  br_no_established_level -- strategy_breakout BR1, no level established before the window;
+# RR  rr_boundary_not_validated -- strategy_range, boundaries not validated (not_qualified);
+#     rr_no_range               -- strategy_range RR1, the only code it emits as not_applicable;
+# LS  ls_no_sweep             -- strategy_sweep, no sweep of any reference.
+FILLER_REASON = {
+    "trend_continuation": "TC4_pullback",
+    "breakout_retest": "br_no_established_level",
+    "range_reversal": "rr_boundary_not_validated",
+    "liquidity_sweep_reversal": "ls_no_sweep",
+}
+
+
 def not_q(sid, status="not_qualified"):
+    if sid == "range_reversal" and status == "not_applicable":
+        codes = ["rr_no_range"]
+    else:
+        codes = [FILLER_REASON[sid]] if sid in FILLER_REASON else []  # unknown id: no code
     return {
         "strategy_id": sid,
         "setup_status": status,
         "direction": None,
         "applicability": {"applicable": True},
-        "reason_codes": ["x_code"],
+        "reason_codes": codes,
         "summary": "n",
     }
 
@@ -511,13 +530,29 @@ def test_estimate_below_the_minimum_defers_everything() -> None:
 
 
 def test_incomplete_evidence_is_never_a_candidate() -> None:
+    # a recognised input-unavailability code (coordinator v2, K1): non-blocking
+    unavailable = {
+        **not_q("breakout_retest", "not_evaluable"),
+        "reason_codes": ["br_input_unavailable"],
+    }
     s = suite(
-        breakout_retest=not_q("breakout_retest", "not_evaluable"),
+        breakout_retest=unavailable,
         range_reversal=not_q("range_reversal", "not_applicable"),
     )
     c = coordinate(s)
     assert c["candidates"] == [] and c["final"]["state"] == "NO_CANDIDATE"
     assert any("not_evaluable" in r for r in c["final"]["reasons"])
+
+
+def test_an_unrecognised_not_evaluable_reason_is_an_evaluation_defect() -> None:
+    # K1/K2: the fixture's generic code is not on the allowlist -> EVALUATION_INCOMPLETE
+    s = suite(
+        breakout_retest=not_q("breakout_retest", "not_evaluable"),
+        range_reversal=not_q("range_reversal", "not_applicable"),
+    )
+    c = coordinate(s)
+    assert c["candidates"] == [] and c["final"]["state"] == "EVALUATION_INCOMPLETE"
+    assert c["evaluation_integrity"]["defects"][0]["strategy_id"] == "breakout_retest"
 
 
 def test_one_rejection_never_suppresses_another_result() -> None:

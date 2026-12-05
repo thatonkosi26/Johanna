@@ -17,6 +17,7 @@ from test_window_validation import snapshot
 
 from johanna.account_intelligence import AccountIntelligenceService
 from johanna.adapters.mt5 import MetaTrader5Adapter
+from johanna.analysis.strategy_interface import candidate_id
 from johanna.cost_evidence import ACCOUNT_TYPE, CostComponent, HoldingAssumption
 from johanna.live_market import LiveMarketService
 from johanna.risk_engine import COST_TERMS, CostTerms
@@ -54,8 +55,11 @@ def synthetic_terms(
     slippage_source: str = "test fixture (synthetic, not a real bound)",
     lot_units: float = 1000.0,
     broker_terms: dict | None = None,
+    holding_timeframes: tuple[str, ...] = ("H1", "H4", "D1"),
 ) -> CostTerms:
-    """Synthetic VERIFIED evidence approved at ``when`` (default now); ``None`` omits a part."""
+    """Synthetic VERIFIED evidence approved at ``when`` (default now); ``None`` omits a part.
+    ``holding_timeframes``: Phase 7 made M15 a supported holding timeframe; the default still
+    carries no M15 value (synthetic M15 holding only where a test asks for it)."""
     when = when or datetime.now(UTC)
     terms = fixture_broker_terms() if broker_terms is None else broker_terms
     common = {
@@ -107,7 +111,7 @@ def synthetic_terms(
                 policy_version="test-holding",
                 approved_at_utc=when,
             )
-            for tf in ("H1", "H4", "D1")
+            for tf in holding_timeframes
         }
     return CostTerms(components=tuple(components), holding=holding)
 
@@ -189,7 +193,7 @@ def envelope(
         suite["as_of_utc"] = r["as_of_utc"]
         suite["symbol"] = symbol
         for record in suite.get("results", {}).values():
-            record["as_of_utc"] = r["as_of_utc"]
+            bind_record(record, as_of_utc=r["as_of_utc"], symbol=symbol)
     if level is not None:
         tc6 = next(c for c in r["opportunity"]["checklist"] if c["id"] == "TC6_clearance")
         tc6["selected_level"] = {
@@ -210,6 +214,36 @@ def envelope(
     if atr is not None:
         r["features"]["latest"]["ATR14"]["value"] = atr
     return env
+
+
+def retime_record(record: dict, as_of_utc: str) -> None:
+    """Move one genuine strategy record to ``as_of_utc`` consistently with its contract (Gate8:
+    Phase 4 checks every record against it): the record's time and ``timestamps``, and its
+    candidate's time and content id. Nothing the strategy decided changes."""
+    bind_record(record, as_of_utc=as_of_utc)
+
+
+def bind_record(
+    record: dict, *, as_of_utc: str, symbol: str | None = None, timeframe: str | None = None
+) -> None:
+    """Bind one genuine strategy record to the (re-labelled) analysis it is filed in, consistently
+    with its contract (Gate8) and with the analysis binding Phase 4 checks (Gate9): the record's
+    time, symbol and timeframe, its ``timestamps``, its context reference's labels, and its
+    candidate's fields and content id. The context id and everything the strategy decided are
+    unchanged."""
+    labels = {"as_of_utc": as_of_utc}
+    if symbol is not None:
+        labels["symbol"] = symbol
+    if timeframe is not None:
+        labels["timeframe"] = timeframe
+    record.update(labels)
+    if isinstance(record.get("timestamps"), dict):
+        record["timestamps"]["as_of_utc"] = as_of_utc
+    if isinstance(record.get("market_context_ref"), dict):
+        record["market_context_ref"].update(labels)
+    if isinstance(record.get("candidate"), dict):
+        record["candidate"].update(labels)
+        record["candidate"]["candidate_id"] = candidate_id(record)
 
 
 class StubAnalysis:

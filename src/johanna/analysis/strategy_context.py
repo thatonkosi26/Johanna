@@ -23,8 +23,11 @@ never both.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -34,6 +37,61 @@ from johanna.analysis.features import atr_validity, iso_utc, parse_utc
 from johanna.analysis.indicators import atr_series
 from johanna.analysis.market_states import MARKET_STATE_VOCABULARIES
 from johanna.analysis.structure import cluster_levels
+
+
+# ---------------------------------------------------------------- read-only containers (Day 3)
+class FrozenMap(dict):
+    """A read-only mapping: every mutating method raises ``TypeError``.
+
+    A ``dict`` subclass so the shared context stays JSON-serialisable and comparable with plain
+    dicts. Copies (``copy.copy`` / ``copy.deepcopy``) are plain, mutable dicts that belong to the
+    caller -- copying never hands out a writable view of the shared context."""
+
+    __slots__ = ()
+
+    def _refuse(self, *_args: Any, **_kwargs: Any) -> None:
+        raise TypeError("the shared market context is read-only")
+
+    __setitem__ = __delitem__ = _refuse
+    clear = pop = popitem = setdefault = update = _refuse
+
+    def __ior__(self, other: Any) -> FrozenMap:
+        self._refuse()
+        return self  # pragma: no cover
+
+    def __copy__(self) -> dict[str, Any]:
+        return dict(self)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> dict[str, Any]:
+        return {k: _thaw(v) for k, v in self.items()}
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return (dict, ({k: _thaw(v) for k, v in self.items()},))
+
+
+def freeze(value: Any) -> Any:
+    """A deep read-only copy: mappings become ``FrozenMap``, lists and tuples become tuples.
+    Already-frozen values are returned as they are (idempotent)."""
+    if isinstance(value, FrozenMap):
+        return value
+    if isinstance(value, Mapping):
+        return FrozenMap({k: freeze(v) for k, v in value.items()})
+    if isinstance(value, list | tuple):
+        items = tuple(freeze(v) for v in value)
+        if isinstance(value, tuple) and all(a is b for a, b in zip(items, value, strict=True)):
+            return value
+        return items
+    if isinstance(value, set):
+        return frozenset(value)
+    return value
+
+
+def _thaw(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {k: _thaw(v) for k, v in value.items()}
+    if isinstance(value, tuple | list):
+        return [_thaw(v) for v in value]
+    return value
 
 
 @dataclass(frozen=True)
@@ -51,7 +109,12 @@ class Candle:
 
 @dataclass(frozen=True)
 class StrategyContext:
-    """Everything a strategy may read. ``available`` False: strategies are not evaluable."""
+    """The shared market context: everything a strategy may read, **read-only**.
+
+    One instance is built per evaluation cycle (``build_context``) and handed to all four
+    strategies. Attributes cannot be reassigned (frozen dataclass) and every nested container is
+    frozen on construction (``FrozenMap`` / tuples, ``__post_init__``), so no strategy can change
+    what another strategy reads. ``available`` False: strategies are not evaluable."""
 
     available: bool
     reason: str | None
@@ -76,6 +139,13 @@ class StrategyContext:
     step_seconds: int | None = None  # the timeframe's candle length (candle close = open + step)
     sr_tolerance_atr: float = T5_PARAMETERS.sr_tolerance_atr  # T5's clustering tolerance (x ATR)
     market_as_of_utc: str | None = None  # the candle the market-condition states belong to
+    # where the context came from (T6 result: snapshot, window verdict, rule, versions)
+    provenance: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "candles", tuple(self.candles))
+        for name in ("levels", "swings", "last_pivots", "provenance"):
+            object.__setattr__(self, name, freeze(getattr(self, name)))
 
     @property
     def last(self) -> Candle | None:
@@ -91,8 +161,170 @@ def _finite(value: Any) -> bool:
     )
 
 
-def unavailable(reason: str, gate_rule: str | None = None) -> StrategyContext:
-    return StrategyContext(available=False, reason=reason, gate_rule=gate_rule)
+MarketContext = StrategyContext  # the shared, read-only market-context object (roadmap Day 3)
+
+
+def unavailable(
+    reason: str, gate_rule: str | None = None, provenance: Mapping[str, Any] | None = None
+) -> StrategyContext:
+    return StrategyContext(
+        available=False, reason=reason, gate_rule=gate_rule, provenance=provenance or {}
+    )
+
+
+def context_provenance(result: Mapping[str, Any]) -> dict[str, Any]:
+    """The T6 result's own provenance of the evaluated window (nothing derived or invented)."""
+    inputs = result.get("inputs") or {}
+    decision = result.get("decision") or {}
+    return {
+        "context_version": CONTEXT_VERSION,
+        "source": "T6 result",
+        "decision_version": result.get("decision_version"),
+        "snapshot_id": inputs.get("snapshot_id"),
+        "analysis_version": inputs.get("analysis_version"),
+        "analysis_status": inputs.get("analysis_status"),
+        "validation_verdict": inputs.get("validation_verdict"),
+        "window": inputs.get("window"),
+        "provenance_mode": inputs.get("provenance"),
+        "gate_passed": (result.get("gate") or {}).get("passed"),
+        "t6_rule": decision.get("rule"),
+        "t6_outcome": decision.get("outcome"),
+        "evaluated_at_utc": result.get("evaluated_at_utc"),
+    }
+
+
+# ---------------------------------------------------------------- identity (roadmap Day 2/3)
+CONTEXT_VERSION = 1  # the shape of the shared context; bump when its fields change
+
+
+_SCALARS = (str, int, bool, type(None))  # bool is an int; listed for clarity
+
+
+def _plain(value: Any) -> Any:
+    """A JSON-ready, order-independent copy (dataclasses, mappings, sequences, datetimes).
+
+    Fast paths first (scalars, dicts -- ``FrozenMap`` included --, sequences, candles): the whole
+    context is serialised for its ``context_id`` on every evaluation cycle."""
+    if isinstance(value, _SCALARS):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else repr(value)
+    if isinstance(value, dict):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    if isinstance(value, Candle):  # every field, open_t included (integrity covers it too)
+        return [value.index, value.t, value.open_t.timestamp(), value.o, value.h, value.low,
+                value.c, value.observed, _plain(value.atr)]  # fmt: skip
+    if isinstance(value, datetime):
+        return iso_utc(value)
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if is_dataclass(value) and not isinstance(value, type):
+        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)}
+    return repr(value)
+
+
+def canonical_json(value: Any) -> str:
+    """Deterministic JSON (sorted keys, no whitespace): the input of every content id."""
+    return json.dumps(
+        _plain(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
+
+
+# Provenance fields that describe *this run*, not the market: a fresh snapshot id per request and
+# the evaluation clock (T6's provenance-check texts also quote the snapshot id; see
+# ``_structured_checks``). They are kept in the context, its reference and every decision record
+# (audit), but they never enter the market-content identity.
+RUNTIME_PROVENANCE_FIELDS = frozenset({"snapshot_id", "evaluated_at_utc"})
+
+
+def _structured_checks(block: Any) -> Any:
+    """T6's provenance verification block with its outcomes only: the mode, the overall result,
+    the content binding and each check's id and pass/fail. The checks' free-text ``detail`` is
+    left out: it quotes run-specific values (P1 quotes the snapshot id)."""
+    if not isinstance(block, dict):
+        return block
+    out = {k: v for k, v in block.items() if k != "checks"}
+    checks = block.get("checks")
+    if isinstance(checks, list):
+        out["checks"] = [
+            {k: c.get(k) for k in ("id", "passed")} if isinstance(c, dict) else c for c in checks
+        ]
+    return out
+
+
+def _market_view(plain: dict[str, Any]) -> dict[str, Any]:
+    """The market-content view of an already serialised context (``_plain(ctx)``)."""
+    provenance = {
+        k: v for k, v in plain["provenance"].items() if k not in RUNTIME_PROVENANCE_FIELDS
+    }
+    if "provenance_mode" in provenance:
+        provenance["provenance_mode"] = _structured_checks(provenance["provenance_mode"])
+    return {**plain, "provenance": provenance}
+
+
+def market_content(ctx: StrategyContext) -> dict[str, Any]:
+    """The context as market content: every field, with the run-specific provenance fields
+    (``RUNTIME_PROVENANCE_FIELDS``) left out of ``provenance`` and T6's provenance checks reduced
+    to their outcomes (``_structured_checks``). Nothing is removed from the context itself."""
+    return _market_view(_plain(ctx))
+
+
+def _sha256_json(value: Any) -> str:
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                      allow_nan=False)  # fmt: skip
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _digests(plain: dict[str, Any]) -> tuple[str, str]:
+    """``(context_id, context_integrity)`` of a serialised context. The large part (everything but
+    ``provenance``) is encoded and hashed once; the id combines it with the market view of the
+    provenance, the integrity digest with the complete provenance."""
+    core = _sha256_json({k: v for k, v in plain.items() if k != "provenance"})
+    market = _market_view(plain)["provenance"]
+    return _sha256_json([core, market]), _sha256_json([core, plain["provenance"]])
+
+
+def context_identity(ctx: StrategyContext) -> tuple[str, str]:
+    """``(context_id, context_integrity)`` from one serialisation of the context."""
+    return _digests(_plain(ctx))
+
+
+def context_id(ctx: StrategyContext) -> str:
+    """Market-content identity of the shared context: the same candles (``open_t`` included),
+    ATR values, levels, swings, states and market provenance give the same id, whichever snapshot
+    or evaluation time produced them. Runtime provenance never changes it (D-1)."""
+    return context_identity(ctx)[0]
+
+
+def context_integrity(ctx: StrategyContext) -> str:
+    """Integrity digest of the **complete** context -- every field, runtime provenance and each
+    candle's ``open_t`` included. Used to prove the context was not changed during an evaluation
+    cycle; it is not an identifier."""
+    return context_identity(ctx)[1]
+
+
+def context_reference(
+    ctx: StrategyContext,
+    t6_result: Mapping[str, Any] | None = None,
+    *,
+    known_id: str | None = None,
+) -> dict[str, Any]:
+    """What a strategy result records about the context it read (traceability). ``known_id``:
+    the ``context_id`` already computed for this very context (``context_identity``)."""
+    inputs = (t6_result or {}).get("inputs") or {}
+    return {
+        "context_id": known_id or context_id(ctx),
+        "context_version": CONTEXT_VERSION,
+        "available": bool(ctx.available),
+        "symbol": ctx.symbol,
+        "timeframe": ctx.timeframe,
+        "as_of_utc": ctx.as_of_utc,
+        "market_as_of_utc": ctx.market_as_of_utc,
+        "snapshot_id": inputs.get("snapshot_id"),
+        "candles": len(ctx.candles),
+    }
 
 
 def window_candles(raw: Sequence[Mapping[str, Any]]) -> tuple[Candle, ...]:
@@ -133,16 +365,17 @@ def build_context(
     ``candles``, ``features``, ``market``). Fails closed with a reason."""
     decision = result.get("decision") or {}
     rule = decision.get("rule")
+    origin = context_provenance(result)
     if not (result.get("gate") or {}).get("passed"):
-        return unavailable("the T6 data gate refused this window (R1)", "R1")
+        return unavailable("the T6 data gate refused this window (R1)", "R1", origin)
     if rule == "R2":
-        return unavailable("provisional window: diagnostic only (R2)", "R2")
+        return unavailable("provisional window: diagnostic only (R2)", "R2", origin)
     if not t6 or "candles" not in t6 or "features" not in t6 or "market" not in t6:
-        return unavailable("the validated T6 inputs were not handed over")
+        return unavailable("the validated T6 inputs were not handed over", None, origin)
     features, market, raw = t6["features"], t6["market"], t6["candles"]
     as_of = parse_utc(features.get("as_of_utc"))
     if as_of is None or not raw:
-        return unavailable("evaluated candle time unavailable")
+        return unavailable("evaluated candle time unavailable", None, origin)
     candles = window_candles(raw)
     closes = [c.c for c in candles]
     dims = market.get("dimensions") or {}
@@ -186,6 +419,7 @@ def build_context(
         sr_tolerance_atr=multiple
         if _finite(multiple) and multiple > 0
         else (T5_PARAMETERS.sr_tolerance_atr),
+        provenance=origin,
     )
 
 

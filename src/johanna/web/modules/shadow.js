@@ -205,10 +205,39 @@ export function shadowContent() {
     ${shadowDiagnosticsMarkup(s.diagnostics)}${shadowIntentsMarkup()}${shadowFunnelMarkup()}${shadowCyclesMarkup(s.cycles)}`;
 }
 
+// Redesign Performance: three evidence categories, never combined into one performance figure.
+export function manualResultsMarkup() {
+  const list = state.trades.list;
+  if (!list) {
+    return `<section class="card" id="perf-manual-card"><div class="card-head"><span class="card-title">Recorded trades</span><span class="card-meta">NOT LOADED</span></div>
+      <p class="freshness">Trade records are loaded on request: listing them values open trades against a live quote (an MT5 read).</p>
+      <div class="card-foot"><button class="button" type="button" data-perf-load-trades>Load trade records</button></div></section>`;
+  }
+  const trades = list.trades ?? [];
+  const count = (value) => trades.filter((t) => String(t.status ?? "").toUpperCase() === value).length;
+  return `<section class="card" id="perf-manual-card"><div class="card-head"><span class="card-title">Recorded trades</span><span class="card-meta">MANUAL · NOT BROKER-VERIFIED</span></div>
+    <div class="metric-row"><div class="metric"><span class="metric-label">Records shown</span><span class="metric-value small">${trades.length}</span></div>
+      <div class="metric"><span class="metric-label">Open</span><span class="metric-value small">${count("OPEN")}</span></div>
+      <div class="metric"><span class="metric-label">Partially closed</span><span class="metric-value small">${count("PARTIALLY_CLOSED")}</span></div>
+      <div class="metric"><span class="metric-label">Closed</span><span class="metric-value small">${count("CLOSED")}</span></div>
+      <div class="metric"><span class="metric-label">Voided</span><span class="metric-value small">${count("VOIDED")}</span></div></div>
+    <p class="freshness">Per-trade realised and estimated P&amp;L are in Trade History. No win rate, expectancy or profit factor is calculated from manual records.</p>
+    <div class="card-foot"><button class="text-link" type="button" data-page="history">Open Trade History</button></div></section>`;
+}
+
+export function renderPerformanceManual() {
+  if (state.page !== "analytics") return;
+  setInner(document.querySelector("#perf-manual"), manualResultsMarkup());
+}
+
 export function shadowPage() {
-  return `${pageHeading("Shadow Research", "Shadow evaluation and signal-frequency diagnostics · read-only", '<button class="button" type="button" id="shadow-refresh">Refresh</button>')}
+  return `${pageHeading("Performance", "Evidence kept in separate categories · no combined performance figure", '<button class="button" type="button" id="shadow-refresh">Refresh</button>')}
+    <div class="evidence-category" id="perf-category-manual"><h2>1 · Manually recorded trade results</h2><p>Trades you recorded after executing them in MT5. Not broker-verified.</p></div>
+    <div id="perf-manual">${manualResultsMarkup()}</div>
+    <div class="evidence-category" id="perf-category-shadow"><h2>2 · Shadow research statistics</h2><p>Hypothetical background evaluations. No orders; the scheduler is read-only here.</p></div>
     <div class="risk-banner shadow-banner" id="shadow-banner">${esc(SHADOW_BANNER)}</div>
-    <div id="shadow-content">${shadowContent()}</div>`;
+    <div id="shadow-content">${shadowContent()}</div>
+    <div class="evidence-category" id="perf-category-broker"><h2>3 · Broker-verified results</h2><p>Not available: broker monitoring is not activated and broker-verified results are not authorised.</p></div>`;
 }
 
 export function renderShadow() {

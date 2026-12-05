@@ -376,7 +376,7 @@ def test_joined_result_keeps_the_original_evaluation_time(page, served) -> None:
 def test_unsupported_timeframe_shows_unsupported_and_sends_nothing(page, served) -> None:
     url, _, stub = served
     _ready(page, url)
-    page.select("#timeframe-select", "M15")
+    page.select("#timeframe-select", "M30")  # M15 is analysed since 2026-12-03
     page.wait_for(
         "document.querySelector('#analysis-full-body [data-analysis-state]')"
         "?.dataset.analysisState === 'unsupported'",
@@ -386,7 +386,7 @@ def test_unsupported_timeframe_shows_unsupported_and_sends_nothing(page, served)
     start = time.monotonic()
     time.sleep(1.5)
     assert stub.since(start) == 0
-    assert "Market analysis covers H1, H4, D1" in _panel_text(page)
+    assert "Market analysis covers M15, H1, H4, D1" in _panel_text(page)
     assert page.evaluate("livePollingState().analysis.scheduled") is False
 
 

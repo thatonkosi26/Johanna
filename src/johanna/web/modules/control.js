@@ -155,7 +155,7 @@ export function controlContent() {
 }
 
 export function controlPage() {
-  return `${pageHeading("System Control Centre", "Operational state, readiness and restrictions · read-only · enables nothing")}<div id="control-content">${controlContent()}</div>`;
+  return `${pageHeading("System & Safeguards", "Operational state, readiness and restrictions · read-only · enables nothing")}<div id="control-content">${controlContent()}</div>`;
 }
 
 opsViews.control = () => setInner(document.querySelector("#control-content"), controlContent());

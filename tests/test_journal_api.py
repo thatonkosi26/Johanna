@@ -193,9 +193,11 @@ def test_decisions_page_shows_separate_dimensions(browser, tmp_path) -> None:
         _load(browser, url, "signals")
         browser.wait_for("document.querySelector('#decisions-table') !== null", 15)
         assert (
-            browser.evaluate("document.querySelector('.page-heading h1').innerText") == "Decisions"
+            browser.evaluate("document.querySelector('.page-heading h1').innerText")
+            == "Decision Log"  # UI/UX redesign name (2026-12-01)
         )
-        assert "Decision history" in browser.text('#primary-nav [data-page="signals"]')  # B7.2
+        # redesign: the sidebar item (B7.2 "Decision history") is now "Decision Log"
+        assert "Decision Log" in browser.text('#primary-nav [data-page="signals"]')
         row = "#decisions-table tbody tr"
         cell = lambda col: browser.evaluate(  # noqa: E731
             f"document.querySelector('{row} [data-col=\"{col}\"]').textContent.trim()"
@@ -211,13 +213,18 @@ def test_decisions_page_shows_separate_dimensions(browser, tmp_path) -> None:
         # B7.2: the stale "not implemented" label is gone (state lives in the Control Centre)
         assert "not implemented" not in journal_line
         assert "available" not in journal_line
-        # P5.2 (authorised): the only controls are the per-row "Link to trade" actions, which
-        # link a decision to an already-recorded trade. No execution controls, no forms.
+        # P5.2 (authorised): the per-row "Link to trade" actions, which link a decision to an
+        # already-recorded trade. Phase 3 frontend remediation (user-approved option A,
+        # 2026-12-04): plus exactly one read-only "Details" action per row, which only reads
+        # GET /api/journal/decisions/{id}. Exact allowlist: no other button label, no execution
+        # controls, no forms, inputs or selects.
         controls = browser.evaluate(
             "[...document.querySelectorAll('main button, main input, main select, main form')]"
-            ".map((e) => e.dataset.linkDecision ? 'link' : e.tagName)"
+            ".map((e) => e.dataset.linkDecision && e.textContent.trim() === 'Link to trade'"
+            " ? 'link' : e.dataset.decisionDetail && e.textContent.trim() === 'Details'"
+            " ? 'details' : `${e.tagName}:${e.textContent.trim()}`)"
         )
-        assert controls == ["link"] * browser.evaluate(
+        assert controls == ["details", "link"] * browser.evaluate(
             "document.querySelectorAll('#decisions-table tbody tr').length"
         )
         assert browser.evaluate("livePollingState().decisions.scheduled") is True

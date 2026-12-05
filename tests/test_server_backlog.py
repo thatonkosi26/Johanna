@@ -115,7 +115,8 @@ def test_concurrent_module_and_api_requests_all_succeed_then_shutdown_is_clean(
     paths += ["/api/dashboard", "/api/market/quotes", "/api/operations/readiness"] * 3
     assert len(MODULES) >= 25
 
-    with _serve(tmp_path, fake=FakeMT5()) as (url, _app):
+    # keep_alive=False: this test covers the standard one-request-per-connection server
+    with _serve(tmp_path, fake=FakeMT5(), keep_alive=False) as (url, _app):
         base = url.rstrip("/")
         port = int(base.rsplit(":", 1)[1])
 

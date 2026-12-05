@@ -42,10 +42,39 @@ from johanna.analysis.strategy_contract import (
     opposing_level,
     result,
 )
-from johanna.analysis.strategy_params import DEFAULT_STRATEGY_PARAMETERS, StrategyParameters
+from johanna.analysis.strategy_params import (
+    DEFAULT_STRATEGY_PARAMETERS,
+    StrategyParameters,
+)
+from johanna.analysis.strategy_params import PARAMETER_SET as PROVISIONAL_PARAMETER_SET
+from johanna.analysis.strategy_params import PARAMETER_STATUS as PROVISIONAL_PARAMETER_STATUS
 
 STRATEGY_ID = "breakout_retest"
 STRATEGY_VERSION = 1
+PARAMETER_SET = PROVISIONAL_PARAMETER_SET
+PARAMETER_STATUS = PROVISIONAL_PARAMETER_STATUS
+REASON_PREFIXES = ("br_",)
+REASON_CODES_REQUIRED = True
+# Reason codes meaning a formed break was invalidated (not merely "conditions not met").
+INVALIDATION_CODES = frozenset({"br_false_breakout", "br_retest_failed"})
+INVALIDATION_CONDITIONS = (
+    "br_retest_failed: a close after the break back inside the broken edge by more than "
+    "br_hold_tolerance_atr x ATR",
+    "br_false_breakout: the breach is reclaimed within the reclaim window (a rejected breach, "
+    "liquidity-sweep domain)",
+)
+# Higher-timeframe requirements (Phase 2 Day 3, analysis.timeframes): none declared. The
+# pairing and role are unresolved (design §13 #1), so this strategy reads no HTF data.
+TIMEFRAME_REQUIREMENTS: tuple = ()
+
+DEPENDENCIES = (
+    "T4 accepted window",
+    "T5 confirmed swings and support/resistance levels (reconstructed as they stood, D-2)",
+    "per-candle ATR valid under T6's rule (H-3)",
+    "tick-observed closed candles",
+    "shared breach classifier (RQ-LS-3)",
+    "shared structural-level contract (opposing level)",
+)
 
 
 def breach_settings(p: StrategyParameters) -> dict[str, Any]:
@@ -112,6 +141,11 @@ def _direction(ctx: StrategyContext, bull: bool, p: StrategyParameters) -> dict[
             found.append((lvl, breach))
         elif breach.kind == "rejected_breach":
             false_breaks.append((lvl, breach))
+        elif breach.kind == "unusable":
+            # Phase 3 (Day 3 AC2): a breach on a candle that is not tick_observed cannot be
+            # judged; it makes the result not evaluable (as the sweep strategy does), never a
+            # rejection of the market
+            out["unusable"] = True
     out["evidence"].append(
         check(
             "BR1_established_level",

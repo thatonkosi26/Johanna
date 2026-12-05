@@ -4,7 +4,7 @@ import { emptyState, esc, icon, main, pageHeading, prefs, statusBadge } from "./
 import { marketStatus } from "./status.js";
 import { marketInfoMarkup, quoteStripMarkup, watchlistMarkup } from "./quotes.js";
 import { chartMarkup, drawChart } from "./chart.js";
-import { analysisPanelFull, renderAnalysisAge } from "./analysis.js";
+import { analysisPanelFull, renderAnalysisAge, strategiesWorkspace } from "./analysis.js";
 import { calendarMarkup, calendarStatusPanel, newsMarkup } from "./panels.js";
 import { accountPage } from "./account.js";
 import { riskPage } from "./risk.js";
@@ -16,6 +16,8 @@ import { controlPage } from "./control.js";
 import { positionsPage } from "./positions.js";
 import { evidencePage } from "./evidence.js";
 import { overviewPage } from "./overview.js";
+import { CONFIG_PAGES, configurationPage } from "./configuration.js";
+import { renderDrawer } from "./strategies.js";
 
 // Placeholder copy for pages without a dedicated screen. Trading Rules and News left the
 // navigation in B7.2 (not implemented in the backend); their saved links are redirected
@@ -29,6 +31,8 @@ export const PAGE_INFO = {
 };
 
 export function dataPage(id) {
+  if (id === "strategies") return strategiesWorkspace();
+  if (CONFIG_PAGES.has(id)) return configurationPage(id);
   if (id === "signals") return decisionsPage();
   if (id === "history") return tradesPage();
   if (id === "analytics") return shadowPage();
@@ -37,7 +41,7 @@ export function dataPage(id) {
   if (id === "control") return controlPage();
   if (id === "positions") return positionsPage();
   if (id === "evidence") return evidencePage();
-  if (id === "charts") return `${pageHeading("Charts", "Candlesticks fetched from MT5 on demand")}${quoteStripMarkup()}${chartMarkup(true)}${analysisPanelFull()}`;
+  if (id === "charts") return `${pageHeading("Chart", "Candlesticks, overlays and the backend analysis for one instrument")}${quoteStripMarkup()}${chartMarkup(true)}${analysisPanelFull()}`;
   if (id === "markets") return `${pageHeading("Watchlist", "Live quotes from MT5", `<span id="market-heading-badge">${statusBadge(marketStatus())}</span>`)}
     <section class="panel"><div class="panel-head"><span class="panel-title">Currency pairs</span><span class="panel-meta">BID · ASK · SPREAD IN PIPS</span></div>${watchlistMarkup(true)}</section>
     <section class="panel markets-info"><div class="panel-head"><span class="panel-title">Market information</span><span class="panel-meta">CONNECTION &amp; TIME BASE</span></div>${marketInfoMarkup()}</section>`;
@@ -69,6 +73,7 @@ export function render() {
   else if (state.page === "settings") main.innerHTML = settingsPage();
   else main.innerHTML = dataPage(state.page);
   renderAnalysisAge();
+  renderDrawer();
   drawChart();
 }
 

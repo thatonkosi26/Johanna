@@ -20,8 +20,12 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-# A bar whose close has passed by less than this, with no later tick yet, is still treated as
-# forming: the system clock may lead the server by up to the time-base tolerance.
+# A bar whose close has passed by less than this, with no server tick at or after the close, is
+# still treated as forming. This grace is not the T2 time-base tolerance: T2 accepts a tick age
+# of -60 s to +120 s against the system clock (``snapshot.SnapshotLimits``), so the system clock
+# may lead the server by more than this grace. ``clock_only`` therefore affects availability
+# only, never integrity: an accepted T4 window requires every candle to be ``tick_observed``
+# (L-P1; ``tests/test_lp1_closure_contract.py``).
 COMPLETION_GRACE = timedelta(seconds=60)
 
 FORMING, TICK_OBSERVED, CLOCK_ONLY = "forming", "tick_observed", "clock_only"

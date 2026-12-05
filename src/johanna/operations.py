@@ -35,7 +35,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from johanna import journal_store as js
-from johanna.risk_engine import COST_TERMS
+from johanna.autonomy import policy_status
+from johanna.risk_engine import COST_TERMS, CostTerms
 
 RUNBOOK = "docs/operations-runbook.md"
 AUDIT_FULL_MAX_AGE = timedelta(minutes=15)
@@ -244,6 +245,16 @@ def _journal_checks(
     return checks, summary
 
 
+def _cost_terms(app: Any) -> CostTerms:
+    """D16: the terms the Risk Engine would use now (the gate's user-approved records); the
+    empty production default when they cannot be read (fail-closed)."""
+    try:
+        terms = app.risk.cost_snapshot()[0]
+    except Exception:  # no risk service or an unreadable gate: report nothing configured
+        return COST_TERMS
+    return terms if isinstance(terms, CostTerms) else COST_TERMS
+
+
 def readiness(app: Any) -> dict[str, Any]:
     now = datetime.now(UTC)
     journal_checks, journal = _journal_checks(
@@ -297,7 +308,8 @@ def readiness(app: Any) -> dict[str, Any]:
     blocking = []
     if not scheduler["enabled"]:
         blocking.append(("scheduler_disabled", "shadow scheduler is OFF (user decision)"))
-    if not COST_TERMS.configured:
+    cost_terms = _cost_terms(app)
+    if not cost_terms.configured:
         blocking.append(("costs_unverified", "no approved commission, slippage or holding period"))
     if not monitoring["enabled"]:
         blocking.append(("monitoring_not_activated", "broker monitoring is not activated"))
@@ -307,7 +319,11 @@ def readiness(app: Any) -> dict[str, Any]:
         blocking.append(
             ("schema_not_current", "the journal is not at the registered schema version")
         )
-    blocking.append(("execution_disabled", "broker execution is disabled by design (manual only)"))
+    policy = policy_status()  # the central autonomy policy, not a local decision
+    if not policy["execution_permitted"]:
+        blocking.append(
+            ("execution_disabled", "broker execution is disabled by design (manual only)")
+        )
     failing = [c for c in checks if c["status"] != "ok"]
     return {
         "label": "OPERATIONS READINESS — DIAGNOSTIC ONLY; NOTHING IS ENABLED FROM HERE",
@@ -323,7 +339,13 @@ def readiness(app: Any) -> dict[str, Any]:
         "mt5": mt5,
         "scheduler": scheduler,
         "services": {
-            "execution": {"state": execution.get("state", "disabled"), "enabled": False},
+            "execution": {
+                "state": execution.get("state", "disabled"),
+                "enabled": policy["execution_permitted"],
+                "policy_id": policy["policy_id"],
+                "policy_version": policy["policy_version"],
+                "execution_policy": policy["execution_policy"],
+            },
             "monitoring": {
                 "enabled": monitoring["enabled"],
                 "installed": monitoring["installed"],
@@ -334,7 +356,7 @@ def readiness(app: Any) -> dict[str, Any]:
                 "external_delivery": notifications["external_delivery"],
                 "automatic": notifications["automatic_notifications"],
             },
-            "cost_terms_configured": COST_TERMS.configured,
+            "cost_terms_configured": cost_terms.configured,
         },
         "runbook": RUNBOOK,
     }

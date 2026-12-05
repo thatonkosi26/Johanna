@@ -50,7 +50,7 @@ def test_shadow_research_scheduler_is_read_only_and_follows_the_backend(browser,
         _load(browser, url, "analytics")
         browser.evaluate(RECORD_FETCH)
         browser.wait_for("document.querySelector('#shadow-state') !== null", 15)
-        assert _text(browser, ".page-heading h1") == "Shadow Research"
+        assert _text(browser, ".page-heading h1") == "Performance"  # redesign destination
         assert _text(browser, "#shadow-banner") == BANNER
         assert "Disabled" in _text(browser, "#shadow-state")
         assert browser.evaluate("document.querySelector('#shadow-toggle')") is None
@@ -63,7 +63,9 @@ def test_shadow_research_scheduler_is_read_only_and_follows_the_backend(browser,
         labels = browser.evaluate(
             "[...document.querySelectorAll('main button')].map(b => b.textContent.trim())"
         )
-        assert sorted(labels) == ["Refresh"]  # no scheduler and no execution controls
+        # no scheduler and no execution controls; the redesign's Performance page adds only the
+        # explicit read request for the manual-results category
+        assert sorted(labels) == ["Load trade records", "Refresh"]
         app.shadow.set_enabled(True)  # outside the UI
         browser.click("#shadow-refresh")
         browser.wait_for(

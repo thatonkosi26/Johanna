@@ -44,6 +44,18 @@ STRATEGY_NAMES = {
     "range_reversal": "Range reversal",
     "liquidity_sweep_reversal": "Liquidity sweep and reversal",
 }
+# Trend continuation's parameters are T6's DecisionParameters (revision 2.5 §11 defaults);
+# strategies 2-4 share the provisional ``strategy_params`` set.
+TREND_PARAMETER_SET = "t6-decision-parameters-r2.5"
+TREND_PARAMETER_STATUS = "EXPERIMENTAL_UNVALIDATED (DecisionParameters)"
+
+
+class ContractError(ValueError):
+    """A strategy result or candidate violates the shared contract."""
+
+
+class UnknownStrategyError(ContractError):
+    """A strategy id that is not one of the four registered strategies."""
 
 
 def check(id_: str, result: str, observed: Any = None, **kwargs: Any) -> dict[str, Any]:
@@ -83,6 +95,8 @@ def result(
     summary: str = "",
     parameters: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    if strategy_id not in STRATEGY_NAMES:
+        raise UnknownStrategyError(f"unknown strategy id {strategy_id!r}")
     if status not in STATUSES:
         raise ValueError(f"unknown setup status {status!r}")
     if status == QUALIFIED and (direction not in ("bullish", "bearish") or not selected_level):
@@ -91,10 +105,12 @@ def result(
         "strategy_id": strategy_id,
         "strategy_name": STRATEGY_NAMES[strategy_id],
         "strategy_version": version,
-        "parameter_set": PARAMETER_SET if strategy_id != "trend_continuation" else None,
+        "parameter_set": PARAMETER_SET
+        if strategy_id != "trend_continuation"
+        else TREND_PARAMETER_SET,
         "parameter_status": PARAMETER_STATUS
         if strategy_id != "trend_continuation"
-        else "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+        else TREND_PARAMETER_STATUS,
         "symbol": ctx.symbol,
         "timeframe": ctx.timeframe,
         "as_of_utc": ctx.as_of_utc,

@@ -17,10 +17,53 @@ const TONES = {
   "NOT AVAILABLE": "neutral", "NOT CHECKED": "neutral", LOADING: "neutral",
 };
 
+// The five-state status taxonomy (redesign): every chip also carries its category as a shape
+// (CSS ::before) and in its title, so no state is communicated by colour alone.
+export const STATUS_CATEGORIES = {
+  ok: "OK", attention: "Attention", inactive: "Inactive by design", unavailable: "Unavailable",
+  "not-checked": "Not checked",
+};
+export function statusCategory(text, cls) {
+  if (text === "NOT CHECKED" || text === "LOADING" || text === "NOT LOADED") return "not-checked";
+  if (cls === "ok") return "ok";
+  if (cls === "attention" || cls === "active" || cls === "bad-active") return "attention";
+  if (cls === "bad") return "unavailable";
+  return "inactive";
+}
+
 export function opsChip(value, { tone, field, title } = {}) {
   const text = String(value ?? "UNAVAILABLE");
   const cls = tone ?? TONES[text] ?? "neutral";
-  return `<span class="ops-chip ${esc(cls)}"${field ? ` data-ops-field="${esc(field)}"` : ""} data-ops-state="${esc(text)}"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
+  const category = statusCategory(text, cls);
+  const label = `${STATUS_CATEGORIES[category]}${title ? ` · ${title}` : ""}`;
+  return `<span class="ops-chip ${esc(cls)}"${field ? ` data-ops-field="${esc(field)}"` : ""} data-ops-state="${esc(text)}" data-ops-category="${category}" title="${esc(label)}">${esc(text)}</span>`;
+}
+
+// ---- shared layout components (redesign)
+export function card(title, meta, body, { id = "", foot = "" } = {}) {
+  return `<section class="card"${id ? ` id="${esc(id)}"` : ""}><div class="card-head"><span class="card-title">${esc(title)}</span>${meta ? `<span class="card-meta">${meta}</span>` : ""}</div>${body}${foot ? `<div class="card-foot">${foot}</div>` : ""}</section>`;
+}
+export function metric(label, value, { small = false, id = "" } = {}) {
+  return `<div class="metric"${id ? ` id="${esc(id)}"` : ""}><span class="metric-label">${esc(label)}</span><span class="metric-value ${small ? "small" : ""}">${value}</span></div>`;
+}
+export function freshnessStamp(receivedAt, { staleAfterMs = 65000, label = "Updated" } = {}) {
+  if (!receivedAt) return `<span class="freshness">Not loaded</span>`;
+  const age = Math.max(0, Math.round((Date.now() - receivedAt) / 1000));
+  const stale = Date.now() - receivedAt > staleAfterMs;
+  return `<span class="freshness ${stale ? "stale" : ""}">${esc(label)} ${age} s ago${stale ? " · not current" : ""}</span>`;
+}
+// A decision outcome as a verdict: NO_TRADE is a valid decision, never an error.
+export function verdictCard(kind, label, text, { id = "" } = {}) {
+  return `<div class="verdict ${esc(kind)}"${id ? ` id="${esc(id)}"` : ""} data-verdict="${esc(kind)}"><span class="verdict-label">${esc(label)}</span><span class="verdict-text">${text}</span></div>`;
+}
+export function headroom(label, usedPct, limitText) {
+  // A native <meter> (the CSP forbids inline styles, so no style attribute is ever written)
+  const known = Number.isFinite(usedPct);
+  const value = known ? Math.max(0, Math.min(100, usedPct)) : 0;
+  return `<div class="headroom"><span class="metric-label">${esc(label)}</span>${known ? `<meter class="headroom-meter" min="0" max="100" low="60" high="85" optimum="0" value="${value}" aria-label="${esc(label)}">${value}%</meter>` : ""}<span class="freshness">${esc(limitText)}</span></div>`;
+}
+export function diagnostics(summary, body, { open = false } = {}) {
+  return `<details class="diagnostics"${open ? " open" : ""}><summary>${esc(summary)}</summary>${body}</details>`;
 }
 
 // Readiness check vocabulary (B7.2 correction): OK / ATTENTION / UNAVAILABLE / NOT CHECKED.

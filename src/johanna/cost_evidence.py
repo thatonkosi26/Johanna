@@ -61,7 +61,12 @@ ACCOUNT_TYPE = "exness_standard_cent"
 USC_PER_USD = 100
 POINTS_PER_PIP = 10  # 5-digit (EURUSD, GBPUSD) and 3-digit (USDJPY) quotes only
 PIP_DIGITS = (3, 5)
-TIMEFRAMES = ("H1", "H4", "D1")
+# Phase 7: M15 added -- M15 is the only DECISION ELIGIBLE timeframe, and without it a negative
+# swap on an M15 proposal could never be established (it stayed UNVERIFIED by construction).
+# No M15 holding value is proposed or approved here (``HOLDING_PROPOSALS`` keeps H1/H4/D1); an
+# M15 value needs the same explicit approval as any other. The v5 journal's cost-policy
+# registry still limits its records to H1/H4/D1 (no production migration: documented limit).
+TIMEFRAMES = ("M15", "H1", "H4", "D1")
 EVIDENCE_STATUSES = ("VERIFIED", "UNVERIFIED", "PROVISIONAL", "REJECTED")  # EXPIRED: derived
 HOLDING_STATUSES = ("PROPOSED", "APPROVED", "REJECTED")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")

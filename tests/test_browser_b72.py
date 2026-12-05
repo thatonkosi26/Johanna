@@ -21,15 +21,17 @@ pytestmark = [
     pytest.mark.browser,
     pytest.mark.skipif(BROWSER is None, reason="no Chromium-family browser installed"),
 ]
+# UI/UX redesign (2026-12-01): the eight approved destinations (System Control Centre is the
+# Configuration -> System & Safeguards page; no ninth primary item).
 SECTIONS = [
     "overview",
     "market",
-    "decisions",
-    "journal",
+    "opportunities",
     "positions",
-    "evidence",
-    "control",
-    "settings",
+    "history",
+    "strategies",
+    "performance",
+    "configuration",
 ]
 RECORD_FETCH = (
     "window.__requests = []; const realFetch = window.fetch;"
@@ -77,18 +79,26 @@ def test_eight_sections_with_page_items_and_redirects(browser, tmp_path) -> None
             " [...s.querySelectorAll('[data-page]')].map(b => b.dataset.page)]))"
         )
         assert items["market"] == ["charts", "markets", "calendar"]
-        assert items["decisions"] == ["risk", "signals", "analytics"]
+        assert items["opportunities"] == ["risk", "signals"]
         assert items["positions"] == ["positions", "account"]
+        assert items["performance"] == ["analytics"]
+        assert items["configuration"] == [
+            "configuration", "config-risk", "config-sessions", "config-management",
+            "config-restrictions", "control", "evidence", "settings",
+        ]  # fmt: skip
         nav_text = _text(browser, "#primary-nav")
         assert "Trading Rules" not in nav_text and "News" not in nav_text
         # saved links: old ids still work; removed / section ids are redirected
         for raw, target, heading in [
-            ("rules", "control", "System Control Centre"),
+            ("rules", "config-restrictions", "Restrictions & Preferences"),
             ("news", "calendar", "Economic Calendar"),
-            ("journal", "history", "Trade Journal"),
-            ("decisions", "risk", "Risk Management"),
-            ("signals", "signals", "Decisions"),
-            ("account", "account", "Account & Broker"),
+            ("journal", "history", "Trade History"),
+            ("decisions", "risk", "Current Candidate"),
+            ("opportunities", "risk", "Current Candidate"),
+            ("performance", "analytics", "Performance"),
+            ("system", "control", "System & Safeguards"),
+            ("signals", "signals", "Decision Log"),
+            ("account", "account", "Account & Instruments"),
         ]:
             _load(browser, url, raw)
             browser.wait_for(
@@ -102,7 +112,7 @@ def test_eight_sections_with_page_items_and_redirects(browser, tmp_path) -> None
                 )
                 == "page"
             )
-        assert _text(browser, ".page-heading .eyebrow") == "Positions & Reconciliation"
+        assert _text(browser, ".page-heading .eyebrow").lower() == "positions"
 
 
 # ====================================================================== status band
@@ -344,12 +354,13 @@ def test_layouts_fit_without_horizontal_scroll(browser, tmp_path, width, height,
                 browser.click('#primary-nav [data-page="control"]')
                 browser.wait_for("location.hash === '#control'")
             else:
-                assert (
-                    browser.evaluate(
-                        "document.querySelector('#primary-nav [data-page=\"markets\"] span')"
-                        ".offsetWidth"
-                    )
-                    > 0
-                )
+                # expanded sidebar: destination labels and the current destination's pages
+                for selector in ('[data-nav-head="market"] span', '[data-page="risk"] span'):
+                    assert (
+                        browser.evaluate(
+                            f"document.querySelector('#primary-nav {selector}').offsetWidth"
+                        )
+                        > 0
+                    ), selector
         finally:
             browser.set_viewport(1600, 1000)

@@ -17,7 +17,7 @@ function evidenceContent() {
 }
 
 export function evidencePage() {
-  return `${pageHeading("Evidence & Costs", "Cost verification and evidence records · read-only · approves nothing")}<div id="evidence-content">${evidenceContent()}</div>`;
+  return `${pageHeading("Costs & Evidence", "Cost verification and evidence records · read-only · approves nothing")}<div id="evidence-content">${evidenceContent()}</div>`;
 }
 
 opsViews.evidence = () => setInner(document.querySelector("#evidence-content"), evidenceContent());

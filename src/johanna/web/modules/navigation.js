@@ -1,4 +1,4 @@
-import { NAV_SECTIONS, state } from "./state.js";
+import { NAV_SECTIONS, sectionOf, state } from "./state.js";
 import { STATUS_HELP, clockTime, esc, icon, statusBadge, tz } from "./format.js";
 import { connection, marketStatus, quoteView, quotesProblemText } from "./status.js";
 import { syncAnalysisPolling } from "./analysis.js";
@@ -9,23 +9,48 @@ import { loadTrades } from "./trades.js";
 import { loadShadow } from "./shadow.js";
 import { OPS_PAGES, loadOps } from "./control.js";
 import { loadOverview } from "./overview.js";
+import { CONFIG_PAGES, loadConfiguration } from "./configuration.js";
 import { render } from "./pages.js";
 import { livePolling } from "./polling.js";
 
-// B7.2 grouped navigation: eight sections; a section with several pages lists them as items.
-// Every page keeps its own [data-page] id, so saved links and existing handlers keep working.
+// Redesign navigation: eight destinations. A destination with several pages shows them as
+// sub-items under its head while it is current (expanded sidebar) and as workspace tabs on the page.
+// Every page keeps its own [data-page] id; a section head carries data-nav-head (never a second
+// data-page), so each page id matches exactly one control.
 export function renderNavigation() {
-  const link = (id, label, cls, iconPath) => `<button class="nav-link ${cls} ${state.page === id ? "active" : ""}" data-page="${id}" ${state.page === id ? 'aria-current="page"' : ""}>${iconPath ? icon(iconPath) : ""}<span>${label}</span></button>`;
+  const current = sectionOf(state.page);
+  const link = (id, label, cls, iconPath) => `<button class="nav-link ${cls} ${state.page === id ? "active" : ""}" data-page="${id}" title="${label}" ${state.page === id ? 'aria-current="page"' : ""}>${iconPath ? icon(iconPath) : ""}<span>${label}</span></button>`;
   document.querySelector("#primary-nav").innerHTML = NAV_SECTIONS.map((section) => {
-    const current = section.pages.some(([id]) => id === state.page);
+    const isCurrent = section.id === current.id;
     if (section.pages.length === 1) {
       const [id] = section.pages[0];
-      return `<div class="nav-section ${section.secondary ? "secondary" : ""} ${current ? "current" : ""}" data-nav-section="${section.id}">${link(id, section.label, "nav-section-link", section.icon)}</div>`;
+      return `<div class="nav-section ${isCurrent ? "current" : ""}" data-nav-section="${section.id}">${link(id, section.label, "nav-section-link", section.icon)}</div>`;
     }
-    return `<div class="nav-section ${current ? "current" : ""}" data-nav-section="${section.id}" role="group" aria-label="${section.label}">
-      <div class="nav-section-label">${icon(section.icon)}<span>${section.label}</span></div>
-      ${section.pages.map(([id, label]) => link(id, label, "nav-sub-link")).join("")}</div>`;
+    return `<div class="nav-section ${isCurrent ? "current" : ""}" data-nav-section="${section.id}">
+      <button class="nav-link section-head ${isCurrent ? "current" : ""}" type="button" data-nav-head="${section.id}" title="${section.label}" aria-expanded="${isCurrent}">${icon(section.icon)}<span>${section.label}</span></button>
+      <div class="nav-sub" role="group" aria-label="${section.label}">${section.pages.map(([id, label]) => link(id, label, "nav-sub-link")).join("")}</div></div>`;
   }).join("");
+  applySidebarState();
+}
+
+// The collapsed icon rail is a per-browser convenience (localStorage); the page works without it.
+const SIDEBAR_KEY = "johanna.sidebar.collapsed.v1";
+export function sidebarCollapsed() {
+  try { return window.localStorage.getItem(SIDEBAR_KEY) === "1"; } catch { return false; }
+}
+export function setSidebarCollapsed(collapsed) {
+  try { window.localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0"); } catch { /* not stored */ }
+  applySidebarState(collapsed);
+}
+export function applySidebarState(collapsed = sidebarCollapsed()) {
+  document.querySelector("#app-shell")?.classList.toggle("nav-collapsed", collapsed);
+  const button = document.querySelector("#nav-collapse");
+  if (button) {
+    button.setAttribute("aria-expanded", String(!collapsed));
+    button.title = collapsed ? "Expand navigation" : "Collapse navigation";
+    const label = button.querySelector("span");
+    if (label) label.textContent = collapsed ? "Expand" : "Collapse";
+  }
 }
 
 export function renderTopbar() {
@@ -77,4 +102,6 @@ export function loadPageData(page) {
   if (page === "analytics") loadShadow();
   if (OPS_PAGES.has(page)) loadOps();
   if (page === "overview") loadOverview();
+  // Saved vs active configuration and the session schedule: no MT5 read.
+  if (page === "overview" || CONFIG_PAGES.has(page)) loadConfiguration();
 }

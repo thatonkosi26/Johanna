@@ -239,3 +239,120 @@ run were kept this time, as you asked after T3. None contained a failure, error 
 - **Still outstanding:** live verification of T1/T2 against the real Exness terminal, which needs
   your permission to restart the backend.
 - **Not claimed:** feed continuity, price correctness or trading readiness.
+
+
+## 15. Update — Phase 2, stale data, incomplete history and timeframe alignment (2026-11-30)
+
+The roadmap's 5 Dec task, which the brief calls "Phase 2 Day 5".
+
+**States, kept distinct:**
+- **Automated tests:** added and passing (offline, synthetic data).
+- **Implementation:** one minimal T4 correction (§15.2); nothing else changed.
+- **Empirically validated:** no.
+- **Deployed:** no.
+- **Operationally active:** no. Execution stays DISABLED and the shadow scheduler stays OFF.
+
+### 15.1 What was added
+
+`tests/test_data_integrity.py` (73 tests) checks the pipeline end to end: T2 → T4 → T5/T6 → the four strategies → the coordinator, plus the dashboard and scheduled service paths, peer evidence and the HTF accessors.
+
+**What unreliable data must produce:** NO_TRADE (R1, or R2 for a provisional window), every strategy `not_evaluable` with no direction or candidate, and coordinator `NOT_EVALUABLE`.
+
+**Independent expectations:** the expected values are fixed in the tests, not read back from the code: the 5 s T2 age limit, the 661-candle T6 window and the UTC grid. A test pins them against the pipeline's own values.
+
+**Stale data:**
+- **Freshness boundaries:** 0, 2.5 and exactly 5.0 s are current; 5.001 s, 6 s and 1 h are refused (`snapshot_refused`, R1). Evaluation before retrieval is refused.
+- **Timezones:** the same instant in another timezone gives the same verdict; a naive time gives R1.
+- **Unverifiable freshness:** a missing or garbled bars time, a missing tick or a missing tick time all fail closed.
+- **Bad candles:** a future-dated closed candle and conflicting duplicate timestamps both fail closed.
+- **Service paths:** the dashboard and scheduled paths judge freshness at their one analysis time (5.0 s current, 5.001 s refused).
+- **Slow peer reads:** on the dashboard path, a base snapshot that would be provisional when fast is refused when the peer reads age it.
+- **Peer evidence:** 5.0 s usable, 5.001 s rejected (`peer_snapshot_refused`). Stale peer evidence cannot turn `gap_unknown` into `gap_symbol_missing`.
+- **HTF snapshots:** the same 5 s limit at the shared analysis time. A stale view blocks a gate requirement and only cautions as context.
+
+**Incomplete history:**
+- **Warm-up boundary:** 661 closed candles are usable; 660 give `insufficient_history`, R1.
+- **Empty or partial history:** 0, 1 and 50 candles fail closed.
+- **Missing candles:** a missing initial, intermediate or recent candle in the window gives `gap_unknown`, and the slot is never filled. Missing newest candles give `closed_history_behind_tick`.
+- **Unobservable or invalid slots:** `clock_only`, `unknown` closure and invalid prices fail closed.
+- **Not incomplete:** weekends (summer and winter), partial Sunday sessions and Christmas are usable.
+- **Reopen and holidays:**
+  - a missing Sunday reopen candle is `gap_unknown`;
+  - an unconfigured holiday (Good Friday) is `gap_unknown` alone, and only market-wide PROVISIONAL (R2) with peers, never a closure.
+- **Peers:** missing peer history leaves `gap_unknown`. Peer candles never fill the evaluated instrument's slot.
+- **Higher-timeframe boundaries:** a missing H4 or D1 candle at a candle boundary fails closed.
+
+**Timeframe alignment** (through the existing accessors and frozen contexts):
+- **Simultaneous closures:** at midnight H1, H4 and D1 all close; the H4 and D1 candles closing at the decision time are selected with lag 0.
+- **Containing candle:** the HTF candle containing the decision time is never selected.
+- **Timezones:** a decision time in another timezone gives the same view.
+- **Missing newest HTF candle:** it is stale (`htf_stale`) and never replaced by the older candle.
+- **Unusable HTF candles:** forming candles, and candles closing after the decision time, make the view unavailable.
+- **Off-grid intervals:** overlapping off-grid HTF intervals are misaligned.
+- **Reads and causality:** HTF reads after the decision time are refused, and `htf_closed_by` is causal.
+- **Prefix invariance:** holds for the combined context id and the base pipeline (window, verdict and all four strategy results) when future candles are appended.
+
+**Four strategies:**
+- **Every fail-closed scenario:** stale, insufficient, gap, behind-tick and future-candle. All four strategies are `not_evaluable` with an explicit reason, no direction and no candidate.
+- **Stale HTF gate:** with a test-only gate declaration, it makes Breakout and Retest, Range Reversal and Liquidity Sweep `not_evaluable` (`…htf_unavailable`).
+- **Trend Continuation:** cannot be given an HTF gate (contract error).
+- **Production:** no strategy declares an HTF requirement.
+
+### 15.2 Defect found and corrected (T4 price dimension)
+
+**Defect:** the module docstring says T4 combines T1's per-candle `valid`/`issues`, but the price dimension read only the `issues` codes that appear in `PRICE_ISSUES`. Two kinds of window candle were therefore accepted and passed to T5/T6:
+- a candle with `valid: False` and no recognised code;
+- a candle carrying an issue code T4 does not know.
+
+T1 itself always sets `valid = not issues` with known codes, so live-built snapshots were not affected. Any other inconsistent record was accepted silently. Peer evidence, by contrast, already required `valid is True`.
+
+**Correction** (`src/johanna/analysis/window.py`, smallest change):
+- **Affected candles:** a window candle whose issues include an unrecognised code, or which is `valid: False` with no recognised price or timestamp code.
+- **Result:** it now goes to the **existing** `quality_unknown` reason (FAIL). No new status or code; the reason text now says "usable T1 quality information".
+- **Unchanged:** T1's legitimate timestamp-only flags (`duplicate_timestamp`, `out_of_order`) are untouched.
+
+**Regression tests:** three cases now fail closed with `quality_unknown`, and a fourth test confirms timestamp-only flags are not caught.
+
+**Not changed (documented limitation):** T4 does not re-check OHLC values. A candle with impossible prices but no T1 issue code would pass T4, so T1 remains the only OHLC validator.
+
+### 15.3 Finding not changed
+
+A candle timestamp written with a UTC offset (`+02:00`, the same instant) is normalised by T4, which reports the window `accepted`. T6 provenance check P9 then cannot find that candle's exact text in the snapshot and refuses (R1).
+- **Outcome:** fail closed, pinned by a test.
+- **Diagnostic disagreement:** the T4 and T6 verdicts disagree. The live T1 builder always writes `…Z`.
+
+### 15.4 Mutation checks (in memory)
+
+| Safeguard broken | Result |
+|---|---|
+| T2 age limit loosened to 6 s | 6 failed |
+| Peer freshness ignored | 2 failed |
+| T4 correction reverted | 3 failed |
+| HTF forming candles treated as closed | 1 failed |
+| Historical truncation removed | 2 failed |
+| HTF gate requirement ignored | 4 failed |
+
+### 15.5 Results
+
+- **New module:** 73 passed.
+- **Focused:** 40 modules (window, recency, snapshot, T5/T6, closure, sessions, calendar, peers, HTF, indicators, market analysis, all shadow, strategies, decision, coordination, activation, autonomy) gave 1,654 passed on 3.13.3.
+- **Ruff:** check and format clean.
+- **Full suites:** see §15.6.
+
+### 15.6 Full suites
+
+Run once each with `<venv>/Scripts/python.exe -m pytest -q -p no:cacheprovider -rfEs`; nothing retried or excluded. The `src/` and `tests/` hashes (279 files) were identical before and after.
+
+| Python | Collected | Passed | Failed | Errors | Skipped | Time | Exit |
+|---|---|---|---|---|---|---|---|
+| 3.13.3 | 3,694 | 3,693 | 0 | 0 | 1 (POSIX chmod) | 1,336.6 s | 0 |
+| 3.11.8 | 3,694 | 3,693 | 0 | 0 | 1 (POSIX chmod) | 1,254.6 s | 0 |
+
+No Edge `net::ERR_NO_BUFFER_SPACE` failure occurred in either run.
+
+### 15.7 Remaining limitations
+
+- **Not validated on real data:** synthetic data only; no real history, broker calendar or MT5 data was used.
+- **No OHLC re-check in T4** (§15.2), and the T4/T6 diagnostic disagreement on offset timestamps (§15.3).
+- **HTF still inactive:** no live HTF fetching and no strategy declares a requirement. The HTF tests use test-only declarations.
+- **Calendar incomplete:** two holidays configured; instrument-specific sessions are not modelled.

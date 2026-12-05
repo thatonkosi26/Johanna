@@ -853,6 +853,134 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
     (6, SCHEMA_V6),  # P6.2b.5: registered (staged in P6.2b.4, unchanged DDL)
 )
 
+# R-Phase 4/5 (2026-12-04): STAGED, not registered. Additive only (no v1 - v6 table is altered):
+# opportunity cycles (+ observation counts for idempotent resubmission), opportunity records,
+# the per-cycle exposure assessment, calendar restrictions, final decisions and state
+# transitions. Every table is append-only by trigger; observation rows may only advance.
+# ``MIGRATIONS`` above (what the backend applies at start) is deliberately unchanged at v6:
+# registering v7 -- and so migrating the production journal -- needs separate approval. Tests
+# use ``MIGRATIONS_V7`` on temporary databases; on a v6 journal the decision-cycle journal
+# reports ``not_installed`` and writes nothing.
+SCHEMA_V7 = """
+CREATE TABLE opportunity_cycle (
+    id TEXT PRIMARY KEY,
+    cycle_id TEXT NOT NULL UNIQUE CHECK (length(cycle_id) BETWEEN 8 AND 80),
+    scope TEXT NOT NULL CHECK (length(scope) BETWEEN 1 AND 200),
+    cycle_instant_utc TEXT NOT NULL,
+    complete INTEGER NOT NULL CHECK (complete IN (0, 1)),
+    member_count INTEGER NOT NULL CHECK (member_count BETWEEN 1 AND 4),
+    content TEXT NOT NULL CHECK (json_valid(content) AND json_type(content) = 'object'),
+    content_fingerprint TEXT NOT NULL,
+    recorded_utc TEXT NOT NULL
+);
+CREATE INDEX opportunity_cycle_by_scope ON opportunity_cycle (scope, recorded_utc);
+CREATE TABLE opportunity_cycle_observation (
+    cycle_id TEXT PRIMARY KEY REFERENCES opportunity_cycle(cycle_id),
+    first_seen_utc TEXT NOT NULL,
+    last_seen_utc TEXT NOT NULL,
+    observations INTEGER NOT NULL CHECK (observations >= 1)
+);
+CREATE TABLE opportunity_record (
+    id TEXT PRIMARY KEY,
+    cycle_id TEXT NOT NULL REFERENCES opportunity_cycle(cycle_id),
+    opportunity_id TEXT NOT NULL CHECK (length(opportunity_id) BETWEEN 1 AND 80),
+    symbol TEXT NOT NULL,
+    timeframe TEXT NOT NULL CHECK (timeframe IN ('M15', 'H1', 'H4', 'D1')),
+    strategy_id TEXT NOT NULL CHECK (strategy_id IN ('trend_continuation', 'breakout_retest',
+        'range_reversal', 'liquidity_sweep_reversal')),
+    classification TEXT NOT NULL CHECK (classification IN ('ACTIONABLE',
+        'APPROVED_RESEARCH_ONLY', 'REJECTED_RESEARCH', 'UNVERIFIED_RESEARCH', 'CANDIDATE_ONLY')),
+    re_status TEXT CHECK (re_status IS NULL OR re_status IN ('APPROVED_FOR_MANUAL_REVIEW',
+        'REJECTED', 'UNVERIFIED')),
+    content TEXT NOT NULL CHECK (json_valid(content) AND json_type(content) = 'object'),
+    recorded_utc TEXT NOT NULL,
+    UNIQUE (cycle_id, opportunity_id),
+    CHECK (classification != 'ACTIONABLE' OR (re_status = 'APPROVED_FOR_MANUAL_REVIEW'
+        AND timeframe = 'M15'))
+);
+CREATE TABLE exposure_assessment (
+    id TEXT PRIMARY KEY,
+    cycle_id TEXT NOT NULL UNIQUE REFERENCES opportunity_cycle(cycle_id),
+    status TEXT NOT NULL CHECK (status IN ('trusted', 'untrusted', 'unavailable')),
+    content TEXT NOT NULL CHECK (json_valid(content) AND json_type(content) = 'object'),
+    recorded_utc TEXT NOT NULL
+);
+CREATE TABLE calendar_restriction (
+    id TEXT PRIMARY KEY,
+    cycle_id TEXT NOT NULL REFERENCES opportunity_cycle(cycle_id),
+    opportunity_id TEXT NOT NULL,
+    code TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 60),
+    reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 2000),
+    content TEXT NOT NULL CHECK (json_valid(content) AND json_type(content) = 'object'),
+    recorded_utc TEXT NOT NULL,
+    FOREIGN KEY (cycle_id, opportunity_id) REFERENCES opportunity_record(cycle_id, opportunity_id)
+);
+CREATE INDEX calendar_restriction_by_cycle ON calendar_restriction (cycle_id);
+CREATE TABLE final_decision (
+    id TEXT PRIMARY KEY,
+    cycle_id TEXT NOT NULL UNIQUE REFERENCES opportunity_cycle(cycle_id),
+    state TEXT NOT NULL CHECK (state IN ('NO_TRADE', 'WAIT', 'REJECT', 'REVIEW_MANUAL')),
+    reasons TEXT NOT NULL CHECK (json_valid(reasons) AND json_type(reasons) = 'array'
+        AND json_array_length(reasons) >= 1),
+    explanation TEXT NOT NULL CHECK (length(explanation) >= 1),
+    content TEXT NOT NULL CHECK (json_valid(content) AND json_type(content) = 'object'),
+    recorded_utc TEXT NOT NULL
+);
+CREATE TABLE decision_transition (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    cycle_id TEXT NOT NULL UNIQUE REFERENCES opportunity_cycle(cycle_id),
+    from_state TEXT NOT NULL CHECK (from_state IN ('NONE', 'NO_TRADE', 'WAIT', 'REJECT',
+        'REVIEW_MANUAL')),
+    to_state TEXT NOT NULL CHECK (to_state IN ('NO_TRADE', 'WAIT', 'REJECT', 'REVIEW_MANUAL')),
+    reasons TEXT NOT NULL CHECK (json_valid(reasons) AND json_type(reasons) = 'array'),
+    recorded_utc TEXT NOT NULL
+);
+CREATE INDEX decision_transition_by_scope ON decision_transition (scope, recorded_utc);
+CREATE TRIGGER opportunity_cycle_no_update BEFORE UPDATE ON opportunity_cycle
+BEGIN SELECT RAISE(ABORT, 'opportunity cycles are append-only'); END;
+CREATE TRIGGER opportunity_cycle_no_delete BEFORE DELETE ON opportunity_cycle
+BEGIN SELECT RAISE(ABORT, 'opportunity cycles are append-only'); END;
+CREATE TRIGGER opportunity_cycle_obs_guard BEFORE UPDATE ON opportunity_cycle_observation
+WHEN NEW.cycle_id IS NOT OLD.cycle_id
+  OR NEW.first_seen_utc IS NOT OLD.first_seen_utc
+  OR NEW.observations < OLD.observations
+  OR NEW.last_seen_utc < OLD.last_seen_utc
+BEGIN SELECT RAISE(ABORT, 'observation metadata may only advance'); END;
+CREATE TRIGGER opportunity_cycle_obs_no_delete BEFORE DELETE ON opportunity_cycle_observation
+BEGIN SELECT RAISE(ABORT, 'observation metadata cannot be deleted'); END;
+CREATE TRIGGER opportunity_record_no_update BEFORE UPDATE ON opportunity_record
+BEGIN SELECT RAISE(ABORT, 'opportunity records are append-only'); END;
+CREATE TRIGGER opportunity_record_no_delete BEFORE DELETE ON opportunity_record
+BEGIN SELECT RAISE(ABORT, 'opportunity records are append-only'); END;
+CREATE TRIGGER exposure_assessment_no_update BEFORE UPDATE ON exposure_assessment
+BEGIN SELECT RAISE(ABORT, 'exposure assessments are append-only'); END;
+CREATE TRIGGER exposure_assessment_no_delete BEFORE DELETE ON exposure_assessment
+BEGIN SELECT RAISE(ABORT, 'exposure assessments are append-only'); END;
+CREATE TRIGGER calendar_restriction_no_update BEFORE UPDATE ON calendar_restriction
+BEGIN SELECT RAISE(ABORT, 'calendar restrictions are append-only'); END;
+CREATE TRIGGER calendar_restriction_no_delete BEFORE DELETE ON calendar_restriction
+BEGIN SELECT RAISE(ABORT, 'calendar restrictions are append-only'); END;
+CREATE TRIGGER final_decision_no_update BEFORE UPDATE ON final_decision
+BEGIN SELECT RAISE(ABORT, 'final decisions are append-only'); END;
+CREATE TRIGGER final_decision_no_delete BEFORE DELETE ON final_decision
+BEGIN SELECT RAISE(ABORT, 'final decisions are append-only'); END;
+CREATE TRIGGER decision_transition_no_update BEFORE UPDATE ON decision_transition
+BEGIN SELECT RAISE(ABORT, 'decision transitions are append-only'); END;
+CREATE TRIGGER decision_transition_no_delete BEFORE DELETE ON decision_transition
+BEGIN SELECT RAISE(ABORT, 'decision transitions are append-only'); END;
+"""
+MIGRATIONS_V7: tuple[tuple[int, str], ...] = (*MIGRATIONS, (7, SCHEMA_V7))  # staged (see above)
+V7_TABLES = (
+    "opportunity_cycle",
+    "opportunity_cycle_observation",
+    "opportunity_record",
+    "exposure_assessment",
+    "calendar_restriction",
+    "final_decision",
+    "decision_transition",
+)
+
 
 def migration_sequence_valid(migrations: Sequence[tuple[int, str]]) -> bool:
     """A usable sequence: versions exactly 1..N, each once, in order (checked before any

@@ -221,7 +221,14 @@ def test_unestablished_costs_prevent_verified_sizing(costs, reason) -> None:
         "0.5% per-trade limit not verified" in per_trade["reason"] and reason in per_trade["reason"]
     )
     assert result["status"] == UNVERIFIED
-    assert "order_calc_profit" not in fake.calls  # no calculator for a non-actionable volume
+    # Phase 7 (justified change, PHASE_7_TEST_REPORT.md "changed assertions"): the calculator
+    # is no longer skipped -- the cost-independent checks run at the volume bounds so a margin
+    # or calculator failure cannot hide behind the cost UNVERIFIED. Still no actionable volume,
+    # and the dependent checks are listed as blocked by costs.
+    assert s["mt5_calculator"]["volume"] == 0.01  # the broker minimum, never the illustration
+    blocked = {(b["area"], b["id"]) for b in result["blocked_checks"]}
+    assert {("per_trade_risk", "limit"), ("per_trade_risk", "final_budget")} <= blocked
+    assert per_trade["category"] == "BLOCKED_BY_COSTS" and per_trade["blocked_by"] == "costs"
 
 
 def test_unsupported_swap_mode_prevents_verified_sizing() -> None:
@@ -277,4 +284,8 @@ def test_no_cost_is_counted_twice(monkeypatch) -> None:
 def test_production_default_never_yields_a_volume() -> None:
     result = run(rich(), costs=PRODUCTION_COSTS)
     assert result["status"] == UNVERIFIED and result["sizing"]["volume"] is None
-    assert result["validations"]["margin"]["status"] == "unverified"
+    # Phase 7 (justified change): margin is evaluated independently at the volume bounds; in
+    # this fixture it passes even at the price-risk-only maximum, so it is "passed" -- the
+    # status stays UNVERIFIED because the cost-dependent checks are blocked.
+    assert result["validations"]["margin"]["status"] == "passed"
+    assert result["margin"]["mode"] == "bounds"

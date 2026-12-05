@@ -34,6 +34,18 @@ def browser():
     instance.close()
 
 
+# The trade list has genuinely loaded: the frontend holds a list response (``state.trades.list``
+# stays null while loading or after a failed load) and the table or the loaded "No trades
+# recorded" empty state is rendered. The "Loading" placeholder and the error state are also
+# ``.empty-state`` elements, so the selector alone is not proof of a loaded list. Waiting for
+# this before filling a form matters: the first list render replaces #trades-content,
+# create form included, which would discard values filled in earlier.
+TRADES_LOADED = (
+    "window.state?.trades?.list != null"
+    " && document.querySelector('#trades-table, #trades-content .empty-state') !== null"
+)
+
+
 def _utc_input(minutes: int) -> str:
     return (datetime.now(UTC) - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -71,9 +83,9 @@ def _seed_trade(app, symbol="EURUSDc") -> str:
 def test_trade_history_records_and_shows_a_manual_trade(browser, tmp_path) -> None:
     with _serve(tmp_path, fake=make_fake()) as (url, app):
         _load(browser, url, "history")
-        browser.wait_for("document.querySelector('#trades-table, #trades-content .empty-state')")
+        browser.wait_for(TRADES_LOADED)
         assert _text(browser, "#trades-banner") == BANNER
-        assert _text(browser, ".page-heading h1") == "Trade Journal"  # B7.2 name
+        assert _text(browser, ".page-heading h1") == "Trade History"  # redesign name
         labels = browser.evaluate(
             "[...document.querySelectorAll('main button')].map(b => b.textContent.trim())"
         )
@@ -149,6 +161,7 @@ def test_trade_history_records_and_shows_a_manual_trade(browser, tmp_path) -> No
 def test_validation_errors_are_shown_and_nothing_is_recorded(browser, tmp_path) -> None:
     with _serve(tmp_path, fake=make_fake()) as (url, app):
         _load(browser, url, "history")
+        browser.wait_for(TRADES_LOADED)
         browser.wait_for("document.querySelector('[data-trade-form=\"create\"]') !== null")
         _fill(browser, "create", {"time_utc": _utc_input(60), "price": "1.1", "volume": "0.015"})
         browser.click('[data-trade-action="create"]')
@@ -163,7 +176,10 @@ def test_decision_can_be_linked_to_an_existing_trade(browser, tmp_path) -> None:
         trade_id = _seed_trade(app)
         _load(browser, url, "signals")
         browser.wait_for("document.querySelector('#decisions-table') !== null", 15)
-        assert "NONE" in _text(browser, '#decisions-table [data-col="execution"]').upper()
+        # This decision's own row: since the sign-in flow lands on Overview first, its live
+        # analysis may journal another decision before this page opens (newest first).
+        cell = f'#decisions-table tr[data-decision="{decision}"] [data-col="execution"]'
+        assert "NONE" in _text(browser, cell).upper()
         browser.click(f'[data-link-decision="{decision}"]')
         browser.wait_for("document.querySelector('#decision-link-panel select') !== null", 15)
         assert (
@@ -172,8 +188,8 @@ def test_decision_can_be_linked_to_an_existing_trade(browser, tmp_path) -> None:
         )
         browser.click("[data-link-confirm]")
         browser.wait_for(
-            "document.querySelector('#decisions-table [data-col=\"execution\"]')"
-            "?.textContent.toUpperCase().includes('MANUALLY')",
+            f"document.querySelector({json.dumps(cell)})?.textContent.toUpperCase()"
+            ".includes('MANUALLY')",
             15,
         )
         assert len(app.trades.list()["trades"]) == 1  # linking never creates a trade

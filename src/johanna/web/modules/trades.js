@@ -163,7 +163,7 @@ export function tradesJournalMarkup() {
 }
 
 export function tradesPage() {
-  return `${pageHeading("Trade Journal", "Manual records of trades executed in MT5 · not broker-verified", '<button class="button" type="button" id="trades-refresh">Refresh</button>')}
+  return `${pageHeading("Trade History", "Manual records of trades executed in MT5 · not broker-verified", '<button class="button" type="button" id="trades-refresh">Refresh</button>')}
     <div class="risk-banner" id="trades-banner">${esc(TRADE_BANNER)}</div>
     <div class="panel-note account-note" id="trades-journal">${tradesJournalMarkup()}</div>
     <div id="trades-content">${tradesContent()}</div>`;

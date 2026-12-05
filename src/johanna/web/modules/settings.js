@@ -17,7 +17,7 @@ export function settingsPage() {
   const watchlist = (prefs().currency_pair_watchlist || []).join(", ");
   const status = state.data?.status;
   const collector = collectorSummary();
-  return `${pageHeading("Settings", "Workstation preferences and integration status")}
+  return `${pageHeading("Workstation Preferences", "Appearance, time display, chart defaults and service health")}
     <div class="settings-grid">
       <section class="panel"><div class="panel-head"><span class="panel-title">Workstation preferences</span><span class="panel-meta">SAVED BY BACKEND</span></div><div class="settings-section">
         <div class="settings-row"><div><div class="settings-name">Appearance</div><div class="settings-description">System follows the operating-system colour scheme.</div></div><select class="select" id="theme-select" aria-label="Theme">${["dark", "light", "system"].map((value) => `<option value="${value}" ${value === theme ? "selected" : ""}>${value[0].toUpperCase()}${value.slice(1)}</option>`).join("")}</select></div>

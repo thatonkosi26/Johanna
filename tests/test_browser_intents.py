@@ -60,7 +60,9 @@ def test_empty_state_warning_and_funnel(browser, tmp_path) -> None:
         browser.wait_for("document.querySelector('#shadow-funnel') !== null", 15)
         assert _text(browser, '[data-funnel-stage="windows_scheduled"] td:nth-child(2)') == "0"
         assert "Not available" in _text(browser, "#shadow-funnel-execution")
-        assert _buttons(browser) == ["Refresh"]  # no intent actions, no scheduler control (B7.2)
+        # no intent actions, no scheduler control (B7.2); the redesign's Performance page adds only
+        # the explicit "Load trade records" request for the manual-results category
+        assert _buttons(browser) == ["Load trade records", "Refresh"]
         # P6.R operations readiness (moved to the System Control Centre in B7.2): diagnostic
         # only, unattended operation never permitted
         _load(browser, url, "control")
@@ -129,7 +131,7 @@ def test_intents_table_filters_detail_and_no_zero_values(browser, tmp_path) -> N
         browser.click(unverified)  # the same row closes the detail view
         browser.wait_for("document.querySelector('#shadow-intent-detail') === null", 15)
         # read-only: no control that could execute, submit, approve, modify or delete
-        assert _buttons(browser) == ["Refresh"]  # B7.2: no scheduler control
+        assert _buttons(browser) == ["Load trade records", "Refresh"]  # no scheduler control
         words = browser.evaluate(
             "document.querySelector('#shadow-intents-panel').innerText.toLowerCase()"
         )

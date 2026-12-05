@@ -290,31 +290,91 @@ def test_consecutive_background_reads_do_not_throttle_each_other() -> None:
     runner.close()
 
 
-def test_end_to_end_pass_through_the_real_stack(tmp_path) -> None:
-    """One scheduler pass with the real live market, analysis, risk and journal (fake MT5)."""
-    from datetime import timedelta
+# The end-to-end scheduler tests run at pinned instants, never at the real wall clock: the
+# newest closed H1 candle (and so the window evaluated) follows the fake broker's clock, and
+# the real T0 session calendar then decides whether that window is open. On the real clock the
+# open-market test failed whenever it ran inside a weekend closure (diagnosed 2026-11-29).
+# OPEN_AT is the existing PINNED_AT (Wednesday, mid-session); CLOSED_AT is a Saturday, inside
+# the weekly Friday 17:00 -> Sunday 17:05 New York closure. Both sit 30 s after an H1 close.
+def _open_at():
+    from risk_fixtures import PINNED_AT
 
-    from test_decision_journal import _app
+    return PINNED_AT  # 2026-11-18T12:00:30Z, Wednesday
+
+
+def _closed_at():
+    from datetime import UTC, datetime
+
+    return datetime(2026, 11, 21, 18, 0, 30, tzinfo=UTC)  # Saturday
+
+
+def _pinned_app(tmp_path, at):
+    """The real application over a fake broker pinned to ``at``. Following the P6.2b.10
+    pattern (``risk_fixtures.stack``), one clock is injected into the fake (``pinned_fake``),
+    the adapter's future-timestamp guard and the live market service; the application passes
+    that service's clock on to analysis, account, risk, the journal and shadow evaluation."""
+    from dataclasses import replace
+
+    from risk_fixtures import pinned_fake
+    from test_journal_store import Acl
+
+    from johanna.application import JohannaApplication
+    from johanna.config import AppConfig, StorageConfig
+
+    fake = pinned_fake(at=at)
+
+    def clock():
+        return at
+
+    live = LiveMarketService(
+        adapter_factory=lambda: MetaTrader5Adapter(mt5_module=fake, clock=clock),
+        terminal_running=lambda: True,
+        reconnect_interval=0,
+        clock=clock,
+    )
+    config = replace(AppConfig.load(environ={}), storage=StorageConfig(tmp_path))
+    app = JohannaApplication(config, live_market=live)
+    app.journal_store._acl = Acl()  # fast stand-in for icacls in this test
+    app.journal_store._acl_check = Acl()
+    return app
+
+
+def _one_scheduled_pass(app):
+    """Enable the scheduler just before the newest closed EURUSD H1 candle closes, then run one
+    pass 30 s after that close. Returns the window close and the EURUSD H1 cycle rows."""
+    from datetime import timedelta
 
     from johanna.shadow_evaluation import parse_utc
 
-    app = _app(tmp_path)
+    with background_reads(quiet_seconds=0):
+        _, snapshot = app.market_analysis.analyse_background("EURUSD", "H1")
+    closed = [b for b in snapshot["bars"]["items"] if b["closure"] == "tick_observed"]
+    boundary = parse_utc(closed[-1]["close_t"])
+    clock = {"now": boundary - timedelta(minutes=1)}
+    app.shadow._clock = lambda: clock["now"]
+    app.shadow.set_enabled(True)
+    app.shadow.stop()  # drive the pass directly
+    clock["now"] = boundary + timedelta(seconds=30)
+    app.shadow.run_once()
+    rows = app.shadow.cycles(symbol="EURUSD", timeframe="H1")["evaluations"]
+    return closed[-1]["close_t"], boundary, rows
+
+
+def test_end_to_end_pass_through_the_real_stack(tmp_path) -> None:
+    """One scheduler pass with the real live market, analysis, risk and journal (fake MT5),
+    at a pinned open-market instant."""
+    from johanna.analysis.sessions import EXNESS_T0_PROVISIONAL
+    from johanna.shadow_evaluation import market_closed
+
+    app = _pinned_app(tmp_path, _open_at())
     app.start()
     try:
-        with background_reads(quiet_seconds=0):
-            _, snapshot = app.market_analysis.analyse_background("EURUSD", "H1")
-        closed = [b for b in snapshot["bars"]["items"] if b["closure"] == "tick_observed"]
-        boundary = parse_utc(closed[-1]["close_t"])
-        clock = {"now": boundary - timedelta(minutes=1)}
-        app.shadow._clock = lambda: clock["now"]
-        app.shadow.set_enabled(True)
-        app.shadow.stop()  # drive the pass directly
-        clock["now"] = boundary + timedelta(seconds=30)
-        app.shadow.run_once()
-        rows = app.shadow.cycles(symbol="EURUSD", timeframe="H1")["evaluations"]
-        assert [(r["status"], r["window_close_utc"]) for r in rows] == [
-            ("COMPLETED", closed[-1]["close_t"])
-        ]
+        close_t, boundary, rows = _one_scheduled_pass(app)
+        # The pinned clock decides the window, and the real calendar judges it open.
+        assert close_t == "2026-11-18T12:00:00Z"
+        assert app.shadow.sessions is EXNESS_T0_PROVISIONAL
+        assert not market_closed(boundary, "H1", app.shadow.server_clock, app.shadow.sessions)
+        assert [(r["status"], r["window_close_utc"]) for r in rows] == [("COMPLETED", close_t)]
         decision = app.decisions.get(rows[0]["decision_id"])["decision"]
         assert decision["capture_source"] == "scheduled_evaluation"
         assert rows[0]["contention_deferrals"] == 0
@@ -325,5 +385,31 @@ def test_end_to_end_pass_through_the_real_stack(tmp_path) -> None:
         assert len(t4) == 1 and t4[0]["reason_code"] in T4_STATES  # the real verdict state
         assert detail["data_quality"] == t4[0]["reason_code"]
         assert t4[0]["result"] == ("PASS" if t4[0]["reason_code"] == "accepted" else "FAIL")
+    finally:
+        app.stop()
+
+
+def test_end_to_end_pass_in_a_market_closure_is_skipped(tmp_path) -> None:
+    """The same real stack at a pinned Saturday: the real T0 calendar creates the window as
+    SKIPPED / market_closed, and it is never evaluated (no attempt, no decision)."""
+    from johanna.analysis.sessions import EXNESS_T0_PROVISIONAL
+    from johanna.shadow_evaluation import market_closed
+
+    app = _pinned_app(tmp_path, _closed_at())
+    app.start()
+    try:
+        close_t, boundary, rows = _one_scheduled_pass(app)
+        assert close_t == "2026-11-21T18:00:00Z"
+        assert app.shadow.sessions is EXNESS_T0_PROVISIONAL
+        assert market_closed(boundary, "H1", app.shadow.server_clock, app.shadow.sessions)
+        assert [(r["status"], r["reason_code"], r["window_close_utc"]) for r in rows] == [
+            ("SKIPPED", "market_closed", close_t)
+        ]
+        assert rows[0]["decision_id"] is None
+        assert rows[0]["attempts"] == 0
+        gates = app.shadow.cycle(rows[0]["id"])["evaluation"]["gates"]
+        assert [(g["stage"], g["gate"], g["result"], g["reason_code"]) for g in gates] == [
+            ("session", "session.open", "SKIPPED", "market_closed")
+        ]
     finally:
         app.stop()

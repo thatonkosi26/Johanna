@@ -313,8 +313,20 @@ def test_readiness_explains_every_blocking_reason() -> None:
 
 
 def test_readiness_with_complete_synthetic_terms_is_possible() -> None:
-    report = cost_readiness(synthetic_terms(holding_hours=24.0), datetime.now(UTC), _payload())
+    # Phase 7: readiness covers M15 (the decision-eligible timeframe); without an M15 holding
+    # value approval is not possible, so the complete synthetic terms include one (synthetic)
+    report = cost_readiness(
+        synthetic_terms(holding_hours=24.0, holding_timeframes=("M15", "H1", "H4", "D1")),
+        datetime.now(UTC),
+        _payload(),
+    )
     assert all(i["approval_possible"] for i in report["instruments"])
+    partial = cost_readiness(synthetic_terms(holding_hours=24.0), datetime.now(UTC), _payload())
+    needing = [i for i in partial["instruments"] if any(i["swap"]["needs_holding_period"].values())]
+    assert needing  # the fixture has a negative swap, so an M15 holding value is needed
+    for item in needing:
+        assert not item["approval_possible"]
+        assert any("holding M15" in r for r in item["blocking_reasons"])
 
 
 def test_readiness_api_is_read_only_and_safe(tmp_path) -> None:

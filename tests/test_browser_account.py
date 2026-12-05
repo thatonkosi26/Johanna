@@ -69,7 +69,7 @@ def test_account_overview_and_instrument_comparison_render(page, tmp_path) -> No
     with _serve(tmp_path, fake=fake) as (url, _):
         _open(page, url)
         assert page.evaluate("document.querySelector('.page-heading h1').innerText") == (
-            "Account & Broker"
+            "Account & Instruments"
         )
         assert "LIVE" in page.text("#account-heading-badge")
         assert _field(page, "currency") == {"text": "USC", "status": "verified"}

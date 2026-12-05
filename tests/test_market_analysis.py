@@ -155,7 +155,9 @@ def test_envelope_shape_and_snapshot_summary() -> None:
         "overlay",  # additive visualisation payload (overlay V1 phase 2)
         "strategy_diagnostics",  # additive, non-gating evidence (TC-I1 etc.)
         "strategies",  # four-strategy suite + coordination (additive)
+        "htf_context",  # H4 context for an M15 base, None otherwise (additive, M15 2026-12-03)
     }
+    assert envelope["htf_context"] is None  # no higher-timeframe read for an H1 base
     assert set(envelope["service"]) == {
         "joined_in_flight",
         "requested_count",
@@ -200,7 +202,7 @@ def test_one_info_log_per_computation_without_prices(caplog) -> None:
 
 def test_unsupported_timeframe_is_refused_before_any_snapshot() -> None:
     live = FakeLive()
-    for timeframe in ("M1", "M5", "M15", "M30"):
+    for timeframe in ("M1", "M5", "M30"):  # M15 is analysable since 2026-12-03
         with pytest.raises(ValueError):
             service(live).analyse("EURUSD", timeframe)
     assert live.calls == []
@@ -476,15 +478,19 @@ def _api_with(tmp_path, live, clock=None):
     return BackendAPI(app)
 
 
-@pytest.mark.parametrize("timeframe", ["H1", "H4", "D1"])
-def test_api_valid_requests_return_the_envelope(tmp_path, timeframe) -> None:
+# Phase 2 Day 4: peer snapshots (the other configured pairs, same timeframe and count) are read
+# only when the base window has a gap the calendar alone cannot explain -- here the H4/D1
+# fixture windows do, the H1 one does not.
+@pytest.mark.parametrize(("timeframe", "peer_reads"), [("H1", False), ("H4", True), ("D1", True)])
+def test_api_valid_requests_return_the_envelope(tmp_path, timeframe, peer_reads) -> None:
     live = FakeLive()
     status, body = _call(
         _api_with(tmp_path, live), "/api/market/analysis", f"symbol=eurusd&timeframe={timeframe}"
     )
     assert status == "200 OK"
     assert (body["symbol"], body["timeframe"]) == ("EURUSD", timeframe)
-    assert live.calls == [("EURUSD", timeframe, 662)]
+    peers = [("GBPUSD", timeframe, 662), ("USDJPY", timeframe, 662)] if peer_reads else []
+    assert live.calls == [("EURUSD", timeframe, 662), *peers]
     assert body["result"]["decision"]["actionable"] is False
 
 
@@ -611,6 +617,13 @@ def test_module_imports_only_the_live_service_contract_t6_and_stdlib() -> None:
         "typing",
         "johanna.analysis.decision",  # the accepted T6 entry point
         "johanna.analysis.engine",  # SUPPORTED_TIMEFRAMES constant only
+        # T3 continuity (Phase 2 Day 4): the pure pre-check that decides whether peer snapshots
+        # are read, and the independent validation of each peer snapshot (no live calls)
+        "johanna.analysis.continuity",
+        # M15 (2026-12-03): the pure HTF view builder (H4 context for an M15 base) and the UTC
+        # timestamp parser; no live calls
+        "johanna.analysis.timeframes",
+        "johanna.analysis.features",
         "johanna.analysis.snapshot",  # T2 evaluate_snapshot, for the diagnostic data age
         # pure, non-gating diagnostics over the finished T6 result (no live calls; never read by
         # T6 or Phase 4; reads the Phase 4 policy constants only)

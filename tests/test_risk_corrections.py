@@ -284,10 +284,14 @@ def test_unverified_costs_prevent_approval_although_all_else_passes() -> None:
     )
     validations = {k: v["status"] for k, v in result["validations"].items()}
     assert {validations[k] for k in ("data", "construction", "broker")} == {"passed"}
-    # costs not established: the net gate, the 0.5% sizing claim, the daily impact and margin
-    # (no actionable volume) are all unverified
-    for area in ("costs", "per_trade_risk", "daily_risk", "margin"):
+    # costs not established: the net gate, the 0.5% sizing claim and the daily impact are
+    # unverified. Phase 7 (justified change, no masking): margin is evaluated independently at
+    # the volume bounds and passes here even at the price-risk-only maximum volume.
+    for area in ("costs", "per_trade_risk", "daily_risk"):
         assert validations[area] == "unverified"
+    assert validations["margin"] == "passed" and result["margin"]["mode"] == "bounds"
+    assert validations["exposure"] == "unverified"  # proposed risk blocked by costs
+    assert {b["area"] for b in result["blocked_checks"]} >= {"per_trade_risk", "daily_risk"}
 
 
 def test_production_service_default_has_no_verified_cost_terms() -> None:

@@ -28,6 +28,17 @@ and ``certainty`` is "uncertain".
 What this does NOT do: prove continuity. Adjacent candles and positive tick volume do not show
 that the feed covered every candle, so the summary never says "continuous"; the best verdict
 is ``no_unexplained_gaps_detected``.
+
+Peer evidence (Phase 2 Day 4). ``peers`` maps a symbol to its candle open times (the original,
+unvalidated form, kept for compatibility) or to a ``peer_evidence`` record: a peer snapshot
+validated **independently** -- same timeframe, another symbol, T2 ``live`` at the evaluation
+time, and only ``tick_observed``, valid, grid-aligned candles that closed by the evaluation
+time count as data; any other candle of the peer is *unusable* (neither data nor absence). A
+peer informs a gap only if its usable data span the gap's required slots and none of those
+slots is unusable. Peers never make a gap a closure: only the session calendar does
+(``configured_closure``). Every non-closure gap records ``peer_status`` (``none_supplied`` /
+``none_valid`` / ``not_covering`` / ``informative``), which peers were rejected and why, and
+``peer_agreement`` (``conflicting`` when informative peers disagree).
 """
 
 from __future__ import annotations
@@ -43,6 +54,7 @@ from johanna.analysis.sessions import (
     closures_overlapping,
     in_rollover_window,
 )
+from johanna.analysis.snapshot import evaluate_snapshot
 
 TIMEFRAME_SECONDS = {
     "M1": 60,
@@ -151,15 +163,107 @@ def scheduled_open_seconds(
     return max(open_seconds, 0.0)
 
 
+PEER_EVIDENCE_VERSION = 1
+
+
+def peer_evidence(
+    snapshot: Any,
+    *,
+    symbol: str,
+    timeframe: str,
+    analysed_at: datetime,
+    evaluated_symbol: str | None,
+) -> dict[str, Any]:
+    """One peer's continuity evidence, validated independently (pure; see module docstring).
+
+    ``usable`` is False (the peer is ignored) when the snapshot is missing, names another symbol
+    or timeframe, is the evaluated symbol itself, or is not T2 ``live`` at ``analysed_at``
+    (stale, provisional or refused). Otherwise ``times`` are the open times of the candles that
+    are closed (``tick_observed``), valid, on the timeframe grid and closed by ``analysed_at``;
+    ``unusable`` are the peer's other candles (forming, clock-only, unknown closure, invalid,
+    duplicated): they are neither data nor evidence of absence. Candles after ``analysed_at``
+    are dropped (no future evidence)."""
+    record: dict[str, Any] = {
+        "version": PEER_EVIDENCE_VERSION,
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "usable": False,
+        "reasons": [],
+        "times": [],
+        "unusable": [],
+        "dropped_future": 0,
+    }
+    reasons = record["reasons"]
+    if timeframe not in TIMEFRAME_SECONDS:
+        raise ValueError(f"unsupported timeframe {timeframe!r}")
+    if not isinstance(analysed_at, datetime) or analysed_at.utcoffset() is None:
+        raise ValueError("analysed_at must be a timezone-aware datetime")
+    if not isinstance(snapshot, Mapping):
+        reasons.append("peer_unavailable")
+        return record
+    if evaluated_symbol is not None and symbol == evaluated_symbol:
+        reasons.append("peer_is_evaluated_symbol")
+    if snapshot.get("symbol") != symbol:
+        reasons.append("peer_identity_mismatch")
+    if snapshot.get("timeframe") != timeframe:
+        reasons.append("peer_timeframe_mismatch")
+    if reasons:
+        return record
+    state = (evaluate_snapshot(snapshot, analysed_at=analysed_at) or {}).get("state")
+    if state != "live":
+        reasons.append(f"peer_snapshot_{state or 'unknown'}")
+        return record
+    seconds = TIMEFRAME_SECONDS[timeframe]
+    step = timedelta(seconds=seconds)
+    bars = snapshot.get("bars") or {}
+    good, bad = set(), set()
+    for item in bars.get("items") or []:
+        moment = _parse(item.get("t")) if isinstance(item, Mapping) else None
+        if moment is None or int(moment.timestamp()) % seconds:
+            reasons.append("peer_candle_timestamp_invalid")
+            continue
+        if moment + step > analysed_at:
+            record["dropped_future"] += 1
+            continue
+        closed = item.get("closure") == "tick_observed"
+        valid = item.get("valid") is True and not item.get("issues")
+        (good if closed and valid else bad).add(moment)
+    for item in bars.get("rejected") or []:  # T1 duplicates set aside: not clean evidence
+        moment = _parse(item.get("t")) if isinstance(item, Mapping) else None
+        if moment is not None:
+            bad.add(moment)
+    good -= bad
+    record["times"] = [_iso(t) for t in sorted(good)]
+    record["unusable"] = [_iso(t) for t in sorted(bad)]
+    record["reasons"] = sorted(set(reasons))
+    record["usable"] = bool(good)
+    if not good:
+        record["reasons"].append("peer_no_usable_candles")
+    return record
+
+
 def _peer_times(
-    peers: Mapping[str, Iterable[Any]] | None,
-) -> dict[str, tuple[set, datetime, datetime]]:
-    informative = {}
-    for name, times in (peers or {}).items():
+    peers: Mapping[str, Any] | None,
+) -> tuple[dict[str, tuple[set, datetime, datetime, set]], dict[str, list[str]]]:
+    """Usable peer data ``{name: (times, first, last, unusable)}`` and rejected peers with
+    their reasons. A plain iterable is the original, unvalidated form (times only)."""
+    informative: dict[str, tuple[set, datetime, datetime, set]] = {}
+    rejected: dict[str, list[str]] = {}
+    for name, value in (peers or {}).items():
+        if isinstance(value, Mapping):  # a peer_evidence record
+            if not value.get("usable"):
+                rejected[name] = list(value.get("reasons") or ["peer_not_usable"])
+                continue
+            times = value.get("times") or []
+            unusable = {t for t in (_parse(v) for v in value.get("unusable") or []) if t}
+        else:
+            times, unusable = value, set()
         parsed = {t for t in (_parse(v) for v in times) if t is not None}
         if parsed:
-            informative[name] = (parsed, min(parsed), max(parsed))
-    return informative
+            informative[name] = (parsed, min(parsed), max(parsed), unusable)
+        else:
+            rejected[name] = ["peer_no_usable_candles"]
+    return informative, rejected
 
 
 def analyse_continuity(
@@ -208,14 +312,18 @@ def analyse_continuity(
 
     times = sorted(observed)
     excluded = {t for t in (_parse(v) for v in excluded_opens) if t is not None}
-    informative_peers = _peer_times(peers)
+    informative_peers, rejected_peers = _peer_times(peers)
+    supplied = bool(peers)
     gaps: list[dict[str, Any]] = []
     gap_before: dict[datetime, dict[str, Any]] = {}
     for earlier, later in zip(times, times[1:], strict=False):
         gap_start = earlier + step
         if later <= gap_start:
             continue
-        gap = _classify_gap(gap_start, later, step, timeframe, config, excluded, informative_peers)
+        gap = _classify_gap(
+            gap_start, later, step, timeframe, config, excluded, informative_peers,
+            rejected_peers, supplied,
+        )  # fmt: skip
         gaps.append(gap)
         gap_before[later] = gap
 
@@ -263,6 +371,7 @@ def analyse_continuity(
             "gaps_by_class": by_class,
             "unexplained_gaps": sum(by_class.get(name, 0) for name in UNEXPLAINED),
             "peers_considered": sorted(informative_peers),
+            "peers_rejected": {k: rejected_peers[k] for k in sorted(rejected_peers)},
             "note": "Absence of detected gaps is not proof of continuous feed coverage.",
         },
     }
@@ -275,7 +384,9 @@ def _classify_gap(
     timeframe: str,
     config: SessionConfig,
     excluded: set[datetime],
-    peers: dict[str, tuple[set, datetime, datetime]],
+    peers: dict[str, tuple[set, datetime, datetime, set]],
+    rejected: Mapping[str, list[str]] | None = None,
+    supplied: bool = False,
 ) -> dict[str, Any]:
     closures = closures_overlapping(gap_start, gap_end, config)
     slots = []
@@ -334,18 +445,41 @@ def _classify_gap(
     )
     record["possible_causes"] = causes
     record["certainty"] = "uncertain"
-    informative = {
+    covering = {
         name: data
         for name, data in peers.items()
         if data[1] <= required_missing[0] and data[2] >= required_missing[-1]
     }
+    # a peer whose own candle in a missing slot is unusable can say nothing about that slot
+    informative = {
+        name: data
+        for name, data in covering.items()
+        if not any(s in data[3] for s in required_missing)
+    }
     with_data = sorted(
         name
-        for name, (times, _, _) in informative.items()
+        for name, (times, _, _, _) in informative.items()
         if any(s in times for s in required_missing)
     )
     record["peers_with_data"] = with_data
     record["peers_without_data"] = sorted(set(informative) - set(with_data))
+    record["peers_rejected"] = {k: list(v) for k, v in sorted((rejected or {}).items())}
+    record["peers_not_informative"] = sorted(set(peers) - set(informative))
+    if informative:
+        record["peer_status"] = "informative"
+    elif peers:
+        record["peer_status"] = "not_covering"
+    elif supplied:
+        record["peer_status"] = "none_valid"
+    else:
+        record["peer_status"] = "none_supplied"
+    record["peer_agreement"] = (
+        "conflicting"
+        if with_data and record["peers_without_data"]
+        else "consistent"
+        if informative
+        else None
+    )
     if not informative:
         record["classification"] = UNKNOWN
     elif with_data:

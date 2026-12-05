@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from johanna.analysis.continuity import UNKNOWN, analyse_continuity, peer_evidence
 from johanna.analysis.decision import (
     DEFAULT_DECISION_PARAMETERS,
     DecisionParameters,
@@ -42,13 +43,35 @@ from johanna.analysis.decision import (
     required_candles,
 )
 from johanna.analysis.engine import SUPPORTED_TIMEFRAMES
+from johanna.analysis.features import parse_utc
 from johanna.analysis.snapshot import evaluate_snapshot
 from johanna.analysis.strategies import evaluate_strategies
+from johanna.analysis.timeframes import (
+    HTF_NO_SNAPSHOT,
+    HTF_PARTIAL_SESSION,
+    HTF_STALE,
+    TimeframeContractError,
+    TimeframeRelationError,
+    build_timeframe_view,
+)
 from johanna.strategy_coordination import coordinate
 from johanna.strategy_diagnostics import trend_continuation_diagnostics
 
 LOGGER = logging.getLogger("johanna.market_analysis")
-ANALYSIS_TIMEFRAMES = SUPPORTED_TIMEFRAMES  # H1, H4, D1 (the accepted T6 scope)
+ANALYSIS_TIMEFRAMES = SUPPORTED_TIMEFRAMES  # M15, H1, H4, D1 (the T6 scope; M15 since 2026-12-03)
+# Higher-timeframe context read alongside a base evaluation (approved direction 2026-12-03:
+# H4 establishes direction and context for M15). Context only: no strategy, the coordinator or
+# Phase 4 reads it; how each strategy should use H4 awaits a decision (M15 specification §4).
+HTF_CONTEXT = {"M15": "H4"}
+HTF_CONTEXT_NOTE = (
+    "Higher-timeframe context for this evaluation (H4 direction and structure at the M15 "
+    "decision close). Context only: no strategy decision, the coordination or the risk "
+    "assessment reads it; how each strategy should use H4 has not been decided."
+)
+# Peer instruments for T3 continuity (Phase 2 Day 4): the configured analysis universe,
+# the same pairs as ``shadow_evaluation.PAIRS`` (a test keeps the two equal). A symbol's peers
+# are the others of these.
+PEER_UNIVERSE = ("EURUSD", "GBPUSD", "USDJPY")
 
 
 class MarketAnalysisError(RuntimeError):
@@ -75,8 +98,10 @@ class MarketAnalysisService:
         clock: Callable[[], datetime],
         parameters: DecisionParameters = DEFAULT_DECISION_PARAMETERS,
         monotonic: Callable[[], float] = time.monotonic,
+        peer_universe: tuple[str, ...] = PEER_UNIVERSE,
     ) -> None:
         self._live = live_market
+        self._peer_universe = tuple(peer_universe)
         self._clock = clock
         self._parameters = parameters
         self._monotonic = monotonic
@@ -134,24 +159,89 @@ class MarketAnalysisService:
         if timeframe not in ANALYSIS_TIMEFRAMES:
             raise ValueError(f"analysis supports {', '.join(ANALYSIS_TIMEFRAMES)}")
         observed: dict[str, Any] = {}
-        computation = self._compute(symbol, timeframe, observed)
+        # No peer reads in this first step: a gap here may be temporary MT5 history sync, which
+        # the scheduler retries with a fresh base read (P6.1.1). Peer evidence is added only by
+        # ``analyse_background_with_peers``, once the scheduler knows the attempt is final.
+        computation = self._compute(symbol, timeframe, observed, read_peers=False)
         return self._envelope(computation, joined=False), observed["snapshot"]
+
+    def analyse_background_with_peers(
+        self,
+        symbol: str,
+        timeframe: str,
+        snapshot: Any,
+        *,
+        contention_codes: frozenset[str] = frozenset(),
+    ) -> dict[str, Any] | None:
+        """Phase 2 Day 4 (scheduled path): the **same** base snapshot of a final shadow attempt
+        re-evaluated with peer evidence. No new base read; outside the single-flight registry.
+
+        Returns None, and reads nothing, unless the snapshot holds a gap the calendar leaves
+        unexplained. Otherwise each other pair of the peer universe is read once, in the
+        caller's context (the scheduler's background admission: never queued, never waiting).
+        A peer read failing with one of ``contention_codes`` (worker deferral or failure)
+        propagates, so the caller's contention and backoff rules apply to it unchanged; any
+        other peer failure makes that peer unusable. ``analysed_at`` is read after the last peer
+        read, so the base snapshot's age includes the peer reads: T2 rejects it if they made it
+        stale. Peers can only refine the gap (``peer_evidence``); they never accept a window."""
+        if timeframe not in ANALYSIS_TIMEFRAMES:
+            raise ValueError(f"analysis supports {', '.join(ANALYSIS_TIMEFRAMES)}")
+        if (
+            not isinstance(snapshot, dict)
+            or snapshot.get("symbol") != symbol
+            or snapshot.get("timeframe") != timeframe
+        ):
+            raise ValueError("the base snapshot is not for this symbol and timeframe")
+        if not self._peer_universe or not _has_unexplained_gap(snapshot, timeframe):
+            return None
+        computation = self._compute(
+            symbol, timeframe, base=snapshot, contention_codes=contention_codes
+        )
+        return self._envelope(computation, joined=False)
 
     # ------------------------------------------------------------------ internals
     def _compute(
-        self, symbol: str, timeframe: str, observed: dict[str, Any] | None = None
+        self,
+        symbol: str,
+        timeframe: str,
+        observed: dict[str, Any] | None = None,
+        *,
+        read_peers: bool = True,
+        base: Any = None,
+        contention_codes: frozenset[str] = frozenset(),
     ) -> dict[str, Any]:
         count = self.requested_count
         started = self._monotonic()
-        snapshot = self._live.snapshot(symbol, timeframe, count)
+        # ``base``: an already-read snapshot re-evaluated with peers (scheduled path only)
+        snapshot = base if base is not None else self._live.snapshot(symbol, timeframe, count)
         if observed is not None:
             observed["snapshot"] = snapshot
+        # Peer snapshots only when the window has a gap T3 cannot explain from the calendar
+        # alone (no extra MT5 read otherwise); they are read before analysed_at, so the one
+        # evaluation time judges the base snapshot and every peer alike.
+        peer_snapshots = (
+            self._peer_snapshots(symbol, timeframe, count, snapshot, contention_codes)
+            if read_peers
+            else {}
+        )
+        # The higher-timeframe snapshot (M15 -> H4), also read before analysed_at so the one
+        # evaluation time judges both; a failed read is reported, never retried or substituted.
+        htf_timeframe, htf_snapshot, htf_error = HTF_CONTEXT.get(timeframe), None, None
+        if htf_timeframe is not None:
+            try:
+                htf_snapshot = self._live.snapshot(symbol, htf_timeframe, count)
+            except Exception as exc:  # reported in the context record; the base is unaffected
+                htf_error = getattr(exc, "code", None) or type(exc).__name__
         fetched = self._monotonic()
-        analysed_at = self._clock()  # read after the snapshot returned
+        analysed_at = self._clock()  # read after the snapshots returned
+        peers = _peer_evidence(peer_snapshots, symbol, timeframe, analysed_at)
         # The capture hands over the T5 object of this same (single) evaluation for the overlay.
         with capture_analysis() as captured:
             evaluated = evaluate_market_snapshot_with_validation(
-                snapshot, analysed_at=analysed_at, parameters=self._parameters
+                snapshot,
+                analysed_at=analysed_at,
+                parameters=self._parameters,
+                **({"peers": peers} if peers else {}),  # unchanged call when no peer was read
             )
         finished = self._monotonic()
         result = evaluated["result"]
@@ -189,7 +279,47 @@ class MarketAnalysisService:
             # Additive: all four strategies on the same validated market (the objects T6 used),
             # plus the coordinated assessment. Never read by T6; the result above is unchanged.
             "strategies": _strategies(result, captured),
+            # Additive (M15, 2026-12-03): H4 context at the M15 decision close; None for other
+            # timeframes. Read by nothing that decides.
+            "htf_context": None
+            if htf_timeframe is None
+            else _htf_context(
+                htf_snapshot,
+                htf_error,
+                base_timeframe=timeframe,
+                htf_timeframe=htf_timeframe,
+                result=result,
+                analysed_at=analysed_at,
+                server_clock=getattr(self._live, "server_clock", None),
+                parameters=self._parameters,
+            ),
         }
+
+    def _peer_snapshots(
+        self,
+        symbol: str,
+        timeframe: str,
+        count: int,
+        snapshot: Any,
+        contention_codes: frozenset[str] = frozenset(),
+    ) -> dict[str, Any]:
+        """``{peer: snapshot or (None, reason)}`` when the base window has an unexplained gap;
+        ``{}`` otherwise. A failed peer read makes that peer unusable, except a failure whose
+        ``code`` is in ``contention_codes``: that one propagates (scheduled path only)."""
+        if not self._peer_universe or not _has_unexplained_gap(snapshot, timeframe):
+            return {}
+        out: dict[str, Any] = {}
+        for peer in self._peer_universe:
+            if peer == symbol:
+                continue
+            try:
+                out[peer] = self._live.snapshot(peer, timeframe, count)
+            except Exception as exc:  # noqa: BLE001 - the peer is then unusable, never fatal
+                code = getattr(exc, "code", None)
+                if code is not None and code in contention_codes:
+                    raise  # the caller's contention / backoff rules decide, never a peer gap
+                out[peer] = (None, code or type(exc).__name__)
+        return out
 
     def _envelope(self, computation: dict[str, Any], *, joined: bool) -> dict[str, Any]:
         result = computation["result"]
@@ -217,7 +347,122 @@ class MarketAnalysisService:
             "strategies": copy.deepcopy(computation["strategies"])
             if joined
             else computation["strategies"],
+            "htf_context": copy.deepcopy(computation["htf_context"])
+            if joined
+            else computation["htf_context"],
         }
+
+
+def _has_unexplained_gap(snapshot: Any, timeframe: str) -> bool:
+    """Whether the snapshot's closed candles hold a gap the calendar alone leaves ``unknown``
+    (T3 without peers). Only decides whether peer snapshots are read; T4 decides the window."""
+    if not isinstance(snapshot, dict) or timeframe not in ANALYSIS_TIMEFRAMES:
+        return False
+    items = ((snapshot.get("bars") or {}).get("items")) or []
+    closed = [i for i in items if isinstance(i, dict) and i.get("closure") != "forming"]
+    try:
+        result = analyse_continuity(closed, timeframe, symbol=snapshot.get("symbol"))
+    except ValueError:
+        return False
+    return bool(result["summary"]["gaps_by_class"].get(UNKNOWN))
+
+
+def _peer_evidence(
+    peer_snapshots: dict[str, Any], symbol: str, timeframe: str, analysed_at: datetime
+) -> dict[str, Any] | None:
+    """Each peer validated independently at the one evaluation time (``peer_evidence``)."""
+    if not peer_snapshots:
+        return None
+    out = {}
+    for peer, snap in peer_snapshots.items():
+        reason = None
+        if isinstance(snap, tuple):
+            snap, reason = snap
+        record = peer_evidence(
+            snap, symbol=peer, timeframe=timeframe, analysed_at=analysed_at,
+            evaluated_symbol=symbol,
+        )  # fmt: skip
+        if reason:
+            record["reasons"] = [*record["reasons"], f"peer_read_failed:{reason}"]
+        out[peer] = record
+    return out
+
+
+def _htf_context(
+    snapshot: Any,
+    read_error: str | None,
+    *,
+    base_timeframe: str,
+    htf_timeframe: str,
+    result: Any,
+    analysed_at: datetime,
+    server_clock: Any,
+    parameters: DecisionParameters,
+) -> dict[str, Any]:
+    """The H4 view at the M15 decision close (design A1-A12 via ``build_timeframe_view``), as a
+    JSON-safe record. ``available`` only when the H4 window is T4-accepted and tick-observed,
+    no H4 candle closes after the decision time, the selected H4 candle is the newest one the
+    calendar expects by then (lag 0) and it is not a partial-session candle; otherwise
+    ``unavailable`` with the reasons -- never a default direction (M1)."""
+    record: dict[str, Any] = {
+        "timeframe": htf_timeframe,
+        "base_timeframe": base_timeframe,
+        "role": "context",
+        "used_by_decisions": False,
+        "note": HTF_CONTEXT_NOTE,
+        "status": "unavailable",
+        "reasons": [],
+        "decision_time": (result or {}).get("as_of_utc"),
+        "as_of_utc": None,
+        "alignment": None,
+        "validation": None,
+        "states": None,
+    }
+    decision_time = parse_utc((result or {}).get("as_of_utc"))
+    if read_error is not None:
+        record["reasons"] = [HTF_NO_SNAPSHOT, f"htf_read_failed:{read_error}"]
+        return record
+    if decision_time is None:
+        record["reasons"] = ["base_decision_time_unavailable"]
+        return record
+    try:
+        view = build_timeframe_view(
+            snapshot,
+            base_timeframe=base_timeframe,
+            decision_time=decision_time,
+            analysed_at=analysed_at,
+            required_count=required_candles(parameters),
+            server_clock=server_clock,
+            parameters=parameters,
+        )
+    except (TimeframeRelationError, TimeframeContractError) as exc:
+        record["reasons"] = [f"htf_relation_unproven: {exc}"]
+        return record
+    reasons = list(view.reasons)
+    alignment = copy.deepcopy(view.alignment)
+    if view.status == "available":
+        if alignment.get("lag_candles") != 0:
+            reasons.append(HTF_STALE)  # an older H4 candle is never used in place of the newest
+        fraction = (view.session or {}).get("selected_fraction")
+        if fraction is not None and fraction < 1.0:
+            reasons.append(HTF_PARTIAL_SESSION)
+    record.update(alignment=alignment, validation=copy.deepcopy(view.validation))
+    if view.status == "available" and not reasons:
+        ctx = view.context
+        record.update(
+            status="available",
+            as_of_utc=ctx.as_of_utc,
+            states={
+                "trend_regime": ctx.regime,
+                "directional_bias": ctx.bias,
+                "swing_structure": ctx.swing_state,
+                "trend_strength": ctx.trend_strength,
+                "volatility": ctx.volatility,
+                "momentum": ctx.momentum,
+            },
+        )
+    record["reasons"] = list(dict.fromkeys(reasons))
+    return record
 
 
 def _strategies(result: Any, captured: dict[str, Any]) -> dict[str, Any]:

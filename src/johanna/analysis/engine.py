@@ -38,7 +38,10 @@ from johanna.analysis.structure import find_swings, support_resistance
 from johanna.analysis.volatility import volatility_regime
 
 ANALYSIS_VERSION = 1
-SUPPORTED_TIMEFRAMES = ("H1", "H4", "D1")
+# M15 added 2026-12-03 (M15 workstream): the primary analysis timeframe, with H4 as its
+# higher-timeframe context. The T1-T6 rules and parameters are timeframe-agnostic (candle
+# counts and ATR multiples); their M15 meaning is provisional and unvalidated (no M15 history).
+SUPPORTED_TIMEFRAMES = ("M15", "H1", "H4", "D1")
 AVAILABLE, INSUFFICIENT, NOT_CONVERGED = "available", "insufficient_history", "not_converged"
 
 

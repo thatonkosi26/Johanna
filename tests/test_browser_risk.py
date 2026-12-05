@@ -70,7 +70,12 @@ def test_approved_proposal_renders_as_proposed_parameters(page, tmp_path) -> Non
         assert page.evaluate("document.querySelector('#risk-status-chip').dataset.riskStatus") == (
             "APPROVED_FOR_MANUAL_REVIEW"
         )
-        assert "approved for manual review" in page.text("#risk-heading-badge").lower()
+        # DD-06 wording (R-Phase 4/5 resume, fix A): the envelope is H1 (research only), so the
+        # unchanged RE approval is presented as approved for research review, never as approved
+        # for manual review.
+        badge = page.text("#risk-heading-badge").lower()
+        assert "risk assessment: approved for research review" in badge
+        assert "not decision-eligible" in badge and "approved for manual review" not in badge
         assert "has not placed and will not place" in page.text("#risk-banner")
         assert "NOT AN ORDER" in page.text("#risk-content").upper()
         assert _row(page, "direction") == "BUY"
@@ -125,10 +130,16 @@ def test_no_action_controls_and_no_execution_wording(page, tmp_path) -> None:
     served, url, _ = _serve_risk(tmp_path, make_fake(), envelope(level=BUY_LEVEL))
     try:
         _open(page, url)
-        count = page.evaluate(
-            "document.querySelectorAll('main button, main input, main select, main form').length"
+        # Exact allowlist (Phase 3 frontend remediation, user-approved option A, 2026-12-04): the
+        # single read-only strategy selector, which only re-requests GET /api/risk/proposal with
+        # its existing ``strategy`` parameter. No button, input, form, other select or other
+        # interactive control is permitted.
+        controls = page.evaluate(
+            "[...document.querySelectorAll('main button, main input, main select, main form,"
+            " main textarea, main [contenteditable], main [role=button]')]"
+            ".map((e) => `${e.tagName}#${e.id}`)"
         )
-        assert count == 0
+        assert controls == ["SELECT#risk-strategy-select"]
         text = page.text("main")
         for word in ("Place order", "Execute", "Submit order", "Order placed", "Executed"):
             assert word not in text
@@ -170,9 +181,10 @@ def test_risk_polling_only_on_its_page(page, tmp_path) -> None:
 def test_unsupported_timeframe_requests_nothing(page, tmp_path) -> None:
     served, url, app = _serve_risk(tmp_path, make_fake(), envelope(level=BUY_LEVEL))
     try:
-        app.save_preferences({"selected_chart_timeframe": "M15"})
+        # M15 is analysed since 2026-12-03; M30 is the unsupported example
+        app.save_preferences({"selected_chart_timeframe": "M30"})
         _load(page, url, "risk")
-        page.wait_for("document.querySelector('#risk-content').textContent.includes('M15')", 10)
+        page.wait_for("document.querySelector('#risk-content').textContent.includes('M30')", 10)
         time.sleep(1)
         assert app.risk.evaluations == 0
     finally:

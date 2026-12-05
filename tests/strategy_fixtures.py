@@ -147,8 +147,11 @@ def range_spec(*, reaction=(1.1005, 1.1012, 1.1001, 1.1010), last_close=1.1015):
     return spec
 
 
-RANGE_SUPPORT = level(1.0990, 1.1000, [4, 12])
-RANGE_RESISTANCE = level(1.1040, 1.1050, [6, 16])
+# T5-consistent (each level's pivots within the 0.25 x ATR clustering tolerance, as the
+# D-4 causality fixtures): Range v2 reconstructs its boundaries with levels_at (L-P3). The
+# edges the scenarios test -- support high 1.1000, resistance low 1.1040 -- are unchanged.
+RANGE_SUPPORT = level(1.0998, 1.1000, [4, 12])
+RANGE_RESISTANCE = level(1.1040, 1.1042, [6, 16])
 
 
 def t6_market(moment, *, regime="trending", bias="bullish", swing="mixed", momentum="neutral",

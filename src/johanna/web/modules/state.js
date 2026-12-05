@@ -1,30 +1,44 @@
-// B7.2 information architecture: eight primary sections; the existing pages keep their ids
-// (saved links keep working) and appear as items of their section.
+// Redesign information architecture (2026-12-01): eight primary destinations. Every existing page
+// keeps its id (saved links, handlers and tests keep working) and appears as a workspace tab of its
+// destination; System Control Centre lives under Configuration -> System & Safeguards.
 const ICONS = {
   overview: "M3 3h7v7H3zM14 3h7v5h-7zM14 11h7v10h-7zM3 13h7v8H3z",
   market: "M3 3v18h18M7 15l4-4 4 3 6-8",
-  decisions: "M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Zm-3-11 2 2 4-4",
-  journal: "M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2",
+  opportunities: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 4a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z",
   positions: "M4 7h16M4 12h10M4 17h7",
-  evidence: "M9 12h6M9 16h6M7 3h7l5 5v13H7zM14 3v5h5",
-  control: "M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M11 16v4",
-  settings: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM19 13l2-1-2-1-.5-2 1-2-2-1-2 1-2-.5-1-2-1 2-2 .5-2-1-1 2 1 2-.5 2-2 1 2 1 .5 2-1 2 2 1 2-1 2 .5 1 2 1-2 2-.5 2 1 1-2-1-2z",
+  history: "M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2",
+  strategies: "M12 3 3 8l9 5 9-5-9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5",
+  performance: "M4 20V10m6 10V4m6 16v-7m4 7H2",
+  configuration: "M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M11 16v4",
 };
 export const NAV_SECTIONS = [
   { id: "overview", label: "Overview", icon: ICONS.overview, pages: [["overview", "Overview"]] },
-  { id: "market", label: "Market Analysis", icon: ICONS.market, pages: [["charts", "Charts"], ["markets", "Watchlist"], ["calendar", "Economic Calendar"]] },
-  { id: "decisions", label: "Decisions & Risk", icon: ICONS.decisions, pages: [["risk", "Current proposal"], ["signals", "Decision history"], ["analytics", "Shadow research"]] },
-  { id: "journal", label: "Trade Journal", icon: ICONS.journal, pages: [["history", "Trade Journal"]] },
-  { id: "positions", label: "Positions & Reconciliation", icon: ICONS.positions, pages: [["positions", "Reconciliation"], ["account", "Account & Broker"]] },
-  { id: "evidence", label: "Evidence & Costs", icon: ICONS.evidence, pages: [["evidence", "Evidence & Costs"]] },
-  { id: "control", label: "System Control Centre", icon: ICONS.control, pages: [["control", "System Control Centre"]] },
-  { id: "settings", label: "Settings", icon: ICONS.settings, pages: [["settings", "Settings"]], secondary: true },
+  { id: "market", label: "Market Analysis", icon: ICONS.market, pages: [["charts", "Chart"], ["markets", "Watchlist"], ["calendar", "Economic Calendar"]] },
+  { id: "opportunities", label: "Opportunities", icon: ICONS.opportunities, pages: [["risk", "Current Candidate"], ["signals", "Decision Log"]] },
+  { id: "positions", label: "Positions", icon: ICONS.positions, pages: [["positions", "Positions & Reconciliation"], ["account", "Account & Instruments"]] },
+  { id: "history", label: "Trade History", icon: ICONS.history, pages: [["history", "Trade History"]] },
+  { id: "strategies", label: "Strategies", icon: ICONS.strategies, pages: [["strategies", "Strategies"]] },
+  { id: "performance", label: "Performance", icon: ICONS.performance, pages: [["analytics", "Performance"]] },
+  {
+    id: "configuration",
+    label: "Configuration",
+    icon: ICONS.configuration,
+    pages: [
+      ["configuration", "Trading Profile"], ["config-risk", "Risk Management"], ["config-sessions", "Trading Sessions"],
+      ["config-management", "Trade Management"], ["config-restrictions", "Restrictions & Preferences"],
+      ["control", "System & Safeguards"], ["evidence", "Costs & Evidence"], ["settings", "Workstation Preferences"],
+    ],
+  },
 ];
 // [page id, label, icon path, section id] for every page.
 export const NAV_ITEMS = NAV_SECTIONS.flatMap((section) => section.pages.map(([id, label]) => [id, label, section.icon, section.id]));
-// Former or section-level ids. Trading Rules and News are not implemented in the backend, so they
-// left the navigation; their saved links land on the nearest real screen.
-export const ROUTE_ALIASES = { rules: "control", news: "calendar", market: "charts", decisions: "risk", journal: "history" };
+// Former or section-level ids land on the nearest real screen. Trading Rules and News are not
+// implemented in the backend (B7.2); the redesign's destination names are aliases too.
+export const ROUTE_ALIASES = {
+  rules: "config-restrictions", news: "calendar", market: "charts", decisions: "risk", journal: "history",
+  opportunities: "risk", performance: "analytics", system: "control", workstation: "settings",
+  "trade-history": "history", sessions: "config-sessions",
+};
 export const sectionOf = (page) => NAV_SECTIONS.find((section) => section.pages.some(([id]) => id === page)) ?? NAV_SECTIONS[0];
 export const TIMEFRAMES = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"];
 export const BAR_COUNT = 300;
@@ -67,7 +81,7 @@ export const MAX_WATCHLIST = 200; // same limit as the backend (persistence.MAX_
 // Presentation policy only: after this long without a new evaluation, a displayed analysis
 // stops being called current. It never relaxes the backend's 5 s data-freshness rule (T2).
 export const ANALYSIS_EXPIRE_MS = 65000;
-export const ANALYSIS_TIMEFRAMES = ["H1", "H4", "D1"]; // the backend's T6 scope; others are never requested
+export const ANALYSIS_TIMEFRAMES = ["M15", "H1", "H4", "D1"]; // the backend's T6 scope (M15 since 2026-12-03, provisional and unvalidated); others are never requested
 
 export const PAGE_IDS = new Set(NAV_ITEMS.map(([id]) => id));
 export const pageFromHash = () => {
@@ -103,9 +117,17 @@ export const state = {
   // refresh fails or they expire; see accountView()).
   account: { summary: null, instruments: null, receivedAt: 0, error: null, seq: 0 },
   // Risk Management page: last successful /api/risk/proposal answer and its selection key.
-  risk: { payload: null, key: null, receivedAt: 0, error: null, seq: 0 },
+  risk: { payload: null, key: null, receivedAt: 0, error: null, seq: 0, strategy: "trend_continuation" },
+  // Phase 7: the cost-readiness diagnostic (GET /api/costs/readiness), refreshed at most every 5 min.
+  costReadiness: { payload: null, receivedAt: 0, error: null, seq: 0, busy: false },
   // Decisions page: last successful /api/journal/decisions answer.
-  decisions: { payload: null, receivedAt: 0, error: null, seq: 0 },
+  // detail: the selected decision's full journal record (GET /api/journal/decisions/{id}).
+  decisions: { payload: null, receivedAt: 0, error: null, seq: 0, detail: null, detailSeq: 0 },
+  // R-Phase 4/5 combined decision: the last explicitly requested cycle (POST /api/decision/cycle).
+  // Never polled; research: the research-only timeframes ticked for the next request.
+  decisionCycle: { payload: null, receivedAt: 0, error: null, busy: false, seq: 0, research: [], pairs: [] },
+  // DD-06 timeframe eligibility from GET /api/decision/cycle status: { policy } | { error }, with `at`.
+  timeframePolicy: null,
   // Trade History (P5.2): manual records of trades executed in MT5. Loaded on demand (no poller).
   // Analytics (P6.1): shadow evaluation status and diagnostics. Loaded on demand (no poller).
   shadow: { status: null, diagnostics: null, cycles: null, error: null, message: "", busy: false, seq: 0,
@@ -120,6 +142,11 @@ export const state = {
   ops: { readiness: null, error: null, receivedAt: 0, seq: 0 },
   // B7.2 Overview decision summary (journal read only, no MT5): loaded when Overview opens.
   overview: { decisions: null, decisionsError: null, receivedAt: 0, seq: 0 },
+  // Redesign: saved vs active trading configuration (/api/configuration). Loaded when a
+  // Configuration page or Overview opens; saving needs an explicit confirmation. Display only.
+  config: { payload: null, error: null, receivedAt: 0, seq: 0, draft: null, errors: [], message: "", saving: false, confirm: false },
+  // Side drawer (Strategies evidence); null when closed.
+  drawer: null,
   // Browser receipt time of the last successful /api/dashboard answer (freshness display).
   dataReceivedAt: 0,
   trades: { list: null, error: null, selected: null, detail: null, detailError: null, message: "", busy: false, seq: 0, pending: {}, link: null, linkTrades: null },

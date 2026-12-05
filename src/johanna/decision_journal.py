@@ -36,6 +36,14 @@ final state, so a change in any strategy's conclusion is a new decision. Envelop
 ``strategies`` keep exactly the previous evidence and fingerprint. No schema change: the
 evidence column is JSON.
 
+T4 and TC6 activation evidence (roadmap Day 6, TC-I3; additive): the evidence also stores
+``t4_evidence`` (the T4 verdict, reason codes and window the evaluation used) and
+``tc6_evidence`` (T6's TC6 check: evidence id, selected level, level check), each bound to the
+evaluation and sealed (``johanna.activation_evidence``). They are not part of the fingerprint,
+so decision identity and deduplication are unchanged; rows recorded earlier have neither item
+(``johanna.activation`` reports them as missing). ``get`` also returns the row's
+``snapshot_id`` so that the binding can be checked against it.
+
 Deliberately excluded (vary between identical evaluations, not decision-significant):
 snapshot ids, evaluation/served timestamps, data age and timing, indicator and price values,
 the overlay payload and window-validation detail text. These stay out of decision identity; the
@@ -54,6 +62,13 @@ from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from johanna import activation_evidence
+from johanna.analysis.strategy_contract import ContractError
+from johanna.analysis.strategy_records import (
+    DECISION_RECORD_VERSION,
+    decision_record,
+    validate_decision_record,
+)
 from johanna.journal_store import JournalError, JournalStore, new_ulid, utc_iso
 
 LOGGER = logging.getLogger("johanna.decision_journal")
@@ -114,45 +129,67 @@ def _m(value: Any) -> Mapping[str, Any]:
 _EVIDENCE_CHECK_KEYS = ("id", "result", "observed", "threshold", "comparison", "t", "direction")
 
 
+def _legacy_strategy_record(sid: Any, r: Mapping[str, Any]) -> dict[str, Any]:
+    """The pre-contract journal view of one strategy result (a result that does not satisfy the
+    shared contract, e.g. an altered or older envelope): kept and flagged, never dropped."""
+    return {
+        "strategy_id": sid,
+        "strategy_version": r.get("strategy_version"),
+        "parameter_set": r.get("parameter_set"),
+        "parameter_status": r.get("parameter_status"),
+        "setup_status": r.get("setup_status"),
+        "applicability": r.get("applicability"),
+        "direction": r.get("direction"),
+        "evidence": [
+            {k: e.get(k) for k in _EVIDENCE_CHECK_KEYS if k in e}
+            for e in r.get("evidence") or []
+            if isinstance(e, Mapping)
+        ],
+        "events": list(r.get("events") or []),
+        "structure_reference": r.get("structure_reference"),
+        "selected_level": r.get("selected_level"),
+        "level_check": r.get("level_check"),
+        "reason_codes": [str(c) for c in r.get("reason_codes") or []],
+        "cautions": list(r.get("cautions") or []),
+        "limitations": list(r.get("limitations") or []),
+        "summary": r.get("summary"),
+    }
+
+
 def _strategy_records(block: Any) -> dict[str, Any] | None:
-    """JSON-safe, complete-enough journal records of the four strategies (None if absent)."""
+    """The four strategies' **own decision records** (``analysis.strategy_records``), one per
+    strategy, in the suite's order, JSON-safe (None if absent).
+
+    A result that does not satisfy the shared contract is still journalled -- in its legacy form,
+    flagged with ``record_error`` and ``records_valid: false`` -- never dropped, merged or replaced
+    by another strategy's record."""
     block = _m(block)
     if not block:
         return None
     if block.get("status") != "available":
         return {"status": block.get("status"), "reason": block.get("reason"), "results": []}
     suite, coordination = _m(block.get("suite")), _m(block.get("coordination"))
-    results = []
+    results, valid = [], True
     for sid in suite.get("order") or []:
         r = _m(_m(suite.get("results")).get(sid))
-        results.append(
-            {
-                "strategy_id": sid,
-                "strategy_version": r.get("strategy_version"),
-                "parameter_set": r.get("parameter_set"),
-                "parameter_status": r.get("parameter_status"),
-                "setup_status": r.get("setup_status"),
-                "applicability": r.get("applicability"),
-                "direction": r.get("direction"),
-                "evidence": [
-                    {k: e.get(k) for k in _EVIDENCE_CHECK_KEYS if k in e}
-                    for e in r.get("evidence") or []
-                    if isinstance(e, Mapping)
-                ],
-                "events": list(r.get("events") or []),
-                "structure_reference": r.get("structure_reference"),
-                "selected_level": r.get("selected_level"),
-                "level_check": r.get("level_check"),
-                "reason_codes": [str(c) for c in r.get("reason_codes") or []],
-                "cautions": list(r.get("cautions") or []),
-                "limitations": list(r.get("limitations") or []),
-                "summary": r.get("summary"),
-            }
-        )
+        try:
+            if r.get("strategy_id") != sid:
+                raise ContractError(f"the result under {sid!r} belongs to another strategy")
+            record = decision_record(r)
+            problems = validate_decision_record(record)
+            if problems:
+                raise ContractError("; ".join(problems))
+        except ContractError as exc:
+            valid = False
+            record = {**_legacy_strategy_record(sid, r), "record_error": str(exc)[:500]}
+        results.append(record)
     final = _m(coordination.get("final"))
     return {
         "status": "available",
         "suite_version": suite.get("suite_version"),
+        "record_version": DECISION_RECORD_VERSION,
+        "records_valid": valid and bool(results),
+        "context_id": suite.get("context_id"),
         "snapshot_id": suite.get("snapshot_id"),
         "as_of_utc": suite.get("as_of_utc"),
         "parameter_set": suite.get("parameter_set"),
@@ -240,6 +277,9 @@ def analysis_record(envelope: Mapping[str, Any]) -> dict[str, Any]:
             [r["strategy_id"], r["setup_status"], r["direction"], sorted(r["reason_codes"])]
             for r in strategies["results"]
         ] + [["coordination", (strategies.get("coordination") or {}).get("final_state")]]
+    # Day 6 (TC-I3, additive evidence only): the T4 and TC6 activation evidence items. Not part
+    # of the fingerprint (decision identity and deduplication unchanged).
+    evidence.update(activation_evidence.journal_items(envelope, strategies))
     fingerprint = _sha256(identity)
     return {
         "symbol": symbol,
@@ -620,6 +660,7 @@ class DecisionJournal:
                 ).fetchone()
                 previous = parent["previous_decision_id"] if parent else None
         item = self._item(row, self._clock())
+        item["snapshot_id"] = row["snapshot_id"]  # Day 6: provenance for evidence validation
         item["t6_evidence"] = json.loads(row["t6_evidence"])
         item["supersession_chain"] = chain
         item["risk_assessments"] = [

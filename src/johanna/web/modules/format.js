@@ -93,9 +93,13 @@ export const FRESHNESS_LABELS = {
 export const stateLabel = (value) => STATE_LABELS[value] ?? [String(value || "Unknown").replaceAll("_", " "), ""];
 export const freshnessLabel = (value) => FRESHNESS_LABELS[value] ?? ["Unknown", ""];
 export function pageHeading(title, subtitle, extra = "") {
-  // The eyebrow names the navigation section (B7.2), e.g. "Decisions & Risk" above "Decisions".
-  const eyebrow = sectionOf(state.page).label;
-  return `<div class="page-heading"><div><div class="eyebrow">${esc(eyebrow)}</div><h1>${esc(title)}</h1><div class="page-subtitle">${esc(subtitle)}</div></div>${extra ? `<div class="heading-actions">${extra}</div>` : ""}</div>`;
+  // The eyebrow names the destination (e.g. "Opportunities" above "Decision Log"); a destination
+  // with several pages adds its workspace tabs, each a real [data-page] link to that page.
+  const section = sectionOf(state.page);
+  const tabs = section.pages.length > 1
+    ? `<nav class="section-tabs" aria-label="${esc(section.label)} pages">${section.pages.map(([id, label]) => `<a class="section-tab" href="#${esc(id)}" data-tab-page="${esc(id)}"${id === state.page ? ' aria-current="page"' : ""}>${esc(label)}</a>`).join("")}</nav>`
+    : "";
+  return `<div class="page-heading"><div><div class="eyebrow">${esc(section.label)}</div><h1>${esc(title)}</h1><div class="page-subtitle">${esc(subtitle)}</div></div>${extra ? `<div class="heading-actions">${extra}</div>` : ""}</div>${tabs}`;
 }
 
 export function stat(label, value, isEmpty = false, raw = false) {

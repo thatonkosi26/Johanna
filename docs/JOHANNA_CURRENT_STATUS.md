@@ -1,8 +1,37 @@
 # Johanna — Current Status and Development Roadmap
 
 **Authoritative central status document.**
-**Last updated:** 2026-11-20 (workday closeout: P6.2b.9/P6.2b.10 validation, non-gating trend-continuation diagnostics; see `docs/JOHANNA_TODAY_WORK_REPORT.md`)
+**Last updated:** 2026-12-04 (Phase 3 closure cycle through the gate5–gate8 integrity corrections and Gate9 market-analysis binding: banner below). Before that: 2026-11-27 (roadmap Phase 1, Day 7: architecture foundation of Days 1–6, autonomy policy, activation evidence; §2.1, §3, §18, §24, §27; the full Phase 1 architecture is in `docs/JOHANNA_FOUR_STRATEGY_IMPLEMENTATION.md` §12). Earlier: 2026-11-20 workday closeout (`docs/JOHANNA_TODAY_WORK_REPORT.md`)
 **Maintainer rule:** see §25, *Document maintenance*.
+
+> **Phase 3 status correction (DD-34, recorded 2026-12-04 during R-Phase 4/5): Phase 3 was formally ACCEPTED by the user on 4 December 2026.** Statements below that Phase 3 is "not accepted", "unaccepted" or "awaiting user acceptance" are the historical record from before that decision and are kept unchanged. Accepted limitations carried forward: `ERR_NO_BUFFER_SPACE` (Windows) is not permanently resolved; Phase 4 does not compare the analysis's own symbol and timeframe with the requested ones (later hardening); production `COST_TERMS` is empty, so live proposals stay UNVERIFIED; strategies 2–4 use provisional, unvalidated parameters; execution DISABLED and scheduler OFF. The Phase 3 implementation is not reopened. R-Phase 4/5 status: `docs/R_PHASE_4_5_IMPLEMENTATION_REPORT.md` (implemented; not accepted).
+
+> **Update 2026-12-04 (Phase 3 closure cycle, decisions K1–K13):**
+> - **Phase 3 status: IMPLEMENTED — AWAITING INDEPENDENT REVIEW AND USER ACCEPTANCE.** Not accepted, not deployed (the running backend does not load these changes).
+> - **Coordinator v2** (D-ORCH-1, Policy A): a contract violation, an evaluation error, or an unrecognised, missing or malformed explanation gives `EVALUATION_INCOMPLETE` and blocks every preference. Recognised input unavailability (an explicit allowlist, including TC's R5 check ids) does not. Phase 4 independently rescans every result and refuses (`evaluation_integrity`). History is not rewritten (v1 records keep version 1).
+> - **NT-C:** Phase 4 refuses construction for every strategy when the trusted directional bias is `undetermined` or `conflicting` (`market_ambiguity`). It fails closed on missing data. TC-only refusals (R5, the V2 veto) do not block strategies 2–4.
+> - **Days 9–10 decided by you (2026-12-04):**
+>   - the sweep stop reference is `sweep_extreme` (LS1 kept; owner: you);
+>   - the stop buffer is 0.25 × ATR14, a provisional baseline;
+>   - gross 1:2 plus a mandatory net 1:2, with net unverified while `COST_TERMS` is empty;
+>   - stop references confirmed; clearance limitation kept; parameters `PROVISIONAL_UNVALIDATED`;
+>   - Day 10 scope is structural, causal and executable-price correctness only;
+>   - D-BR-1 is documented and shown unreachable through trusted T4.
+> - **Phase 4 wording:** strategy-specific for strategies 2–4 (presentation only).
+> - **Full-regression gate:** gate2 met Day 16 AC2 on both Pythons (2026-12-04; 4,397 passed, 1 skipped each). **Gate3** (the final regression after the closure cycle) **stopped at its first failure on 3.13.3**: 1 failed, 1,168 passed; 3.11.8 was not run. Two older tests build partial suites by hand and now get `EVALUATION_INCOMPLETE` under the decided coordinator v2. That is a test-expectation conflict, not a product defect. With your authorisation the two expectations were corrected, and **gate4 then passed on both Pythons** (4,532 passed, 1 skipped, exit 0 each; zero `ERR_NO_BUFFER_SPACE`). **Day 16 AC2 is MET for the post-closure tree** (`docs/JOHANNA_PHASE3_IMPLEMENTATION.md` §6.8–§6.9). `ERR_NO_BUFFER_SPACE` is **not** permanently resolved (residual risk).
+> - **Final integrity correction (2026-12-04, after the independent source review):** the coordinator classified `qualified`, `not_qualified` and `not_applicable` results as evaluated before inspecting their reason codes, so a forged or hand-built result could hide a defect code. It now checks `contract_violation`, `…evaluation_error` and off-vocabulary codes first, for every status. Phase 4 inherits the fix through its own scan, and `risk_engine.py` is unchanged. **Gate5 passed on both Pythons** (4,661 passed, 1 skipped, exit 0 each). Phase 3 remains unaccepted, pending your final review (`docs/JOHANNA_PHASE3_IMPLEMENTATION.md` §6.10).
+> - **Exact reason-vocabulary correction (2026-12-04, after the gate5 read-only review):** prefix-only checking accepted invented in-prefix codes (for example `br_unknown_reason`). Each strategy's reason codes are now checked against an exact set of the identifiers the implementation emits: module literals, the interface's `<prefix>evaluation_error` / `<prefix>htf_unavailable`, and TC's eight T6 ids. A `qualified` result carrying any reason code is a defect. Phase 4 inherits this through its own scan, and `risk_engine.py` is unchanged. **Gate6 passed on both Pythons** (4,869 passed, 1 skipped, exit 0 each). **Status:** implemented and regression-passed; the independent review and your acceptance are outstanding. Phase 3 is **not** accepted (`docs/JOHANNA_PHASE3_IMPLEMENTATION.md` §4.4, §6.11).
+> - **Gate7: E1 coordinator integrity correction (2026-12-04, after the final independent review):** a BR, RR or LS `not_qualified` / `not_applicable` result with no reason code (which the interface never passes on, but a forged suite could) was classed `evaluated`, so a proposal could be built beside it. It is now a defect (`EVALUATION_INCOMPLETE`; Phase 4 refuses through its own scan). Trend continuation's legitimate no-code results are unchanged; `risk_engine.py`, strategies, versions and the allowlist are unchanged. **Gate7 passed on both Pythons** (4,940 passed, 1 skipped, exit 0 each). **Status:** implemented and regression-passed; independent review of the correction and your acceptance are outstanding. Phase 3 is **not** accepted (`docs/JOHANNA_PHASE3_IMPLEMENTATION.md` §3.6, §4.5, §6.12).
+> - **Gate8: full strategy-result integrity (2026-12-04, K1 as clarified by you):** Phase 4's independent scan now checks every strategy result against the full shared strategy-result contract, not only `setup_status` and `reason_codes`. That covers identity (including the suite key), versions, invalidation state, applicability and the candidate with its content id. Any contradiction refuses every strategy (`evaluation_integrity`). Phase 4 also refuses a qualified trend-continuation suite result that contradicts the T6 opportunity. The coordinator applies the same check when it is passed in. New genuine end-to-end tests take breakout, range and sweep each from the real strategy module through the interface, suite and coordinator to a Phase 4 proposal. Their strategy context is a supplied, labelled synthetic one. Strategies, versions, parameters, the allowlist, coordinator v2 / classification v1, costs and R:R policy are unchanged. **Gate8 passed on both Pythons** (5,368 passed, 1 skipped, exit 0 each). **Status:** implemented and regression-passed; independent review and your acceptance are outstanding. Phase 3 is **not** accepted (`docs/JOHANNA_PHASE3_IMPLEMENTATION.md` §3.6, §4.6, §6.13).
+> - **Gate9: market-analysis binding (2026-12-04, K1 as further clarified by you):** Phase 4 now refuses every strategy when any result's symbol, timeframe, `as_of_utc` or context id differs from the analysis it is evaluated in. This closes F1 of the Gate8 independent review. The binding implementation has been **independently reviewed** (read-only; no code defect found). **Focused regression passed on both Pythons** (3,659 passed, 1 skipped, exit 0 each). **Gate9 full regression passed on both Pythons** (5,691 passed, 1 skipped, exit 0 each). Documentation closure complete. Later hardening (not part of this fix): Phase 4 does not compare the analysis's own symbol and timeframe with the requested ones. **Phase 3 remains NOT ACCEPTED** (`docs/JOHANNA_PHASE3_IMPLEMENTATION.md` §3.6, §4.7, §6.14).
+> - **Unchanged:** the strategies and their versions, the risk-policy values, `COST_TERMS` (empty) and the frozen contract v1. Execution DISABLED; scheduler OFF.
+
+> **Update 2026-12-03 (Phase 3, integrated four-strategy engine; roadmap 8–23 Dec):** *(superseded by the update above where they differ)*
+> - **Status:** IMPLEMENTED (source) and TESTED (offline). **Not accepted** and not deployed. Days 9–10 were BLOCKED on Tracker STRAT.
+> - **Full-regression gate (2026-12-03):** NOT MET at the time. Python 3.11.8 passed. Python 3.13.3 failed in three complete runs (2, 1 and 1 headless-browser failures; environmental causes, no code defect found).
+> - **Where the record is:** `docs/JOHANNA_PHASE3_IMPLEMENTATION.md` (acceptance matrix §2, verification §6) and `docs/JOHANNA_PHASE3_DAY1_INDEPENDENT_REVIEW.md`. Phase 2 was accepted and contract v1 frozen (`docs/JOHANNA_PHASE2_DAY8_ACCEPTANCE.md` §8).
+> - **Unchanged:** execution DISABLED; shadow scheduler not enabled by this work.
+> - **Section dates:** the sections below keep their own last-updated dates.
 
 > **Status vocabulary used throughout.** Every item is labelled with exactly one of the following. A higher status never implies a lower one was skipped, and a lower status never implies a higher one.
 >
@@ -77,7 +106,18 @@ Johanna never places, modifies or closes orders (§2).
 
 ## 2. Current production state at a glance
 
-### 2.1 State dimensions (2026-11-20)
+### 2.1 State dimensions (2026-11-20; Phase 1 rows updated 2026-11-27)
+
+> **Phase 1 update (2026-11-27).** These rows supersede the corresponding rows below where they differ.
+>
+> | Dimension | State | Evidence |
+> |---|---|---|
+> | **Latest source state** | Roadmap Phase 1 Days 1–6 on top of the four-strategy suite (2026-11-21/22). Additions: shared strategy interface and registry, typed candidate, content identifiers, read-only shared context with integrity check, per-strategy decision records, central autonomy policy (`autonomy.py`), trend continuation behind the interface (`trend_continuation@v2`), activation policy (`activation.py`) with persisted T4/TC6 evidence (`activation_evidence.py`) | working tree; Day 1–6 reports in `JohannaResearch/audits/` |
+> | **Running backend** | PID 9616, `python -m johanna`, started **2026-11-24 12:58:21 UTC** by the user. It predates every Phase 1 Day 2–6 change, so **none of Phase 1 is deployed** | process start time vs file times (2026-11-27) |
+> | **Latest validated state** | Day 6 final verification: full suites 3461 passed, 0 failed, 1 skipped (POSIX chmod) on Python 3.13.3 and 3.11.8. The browser-harness page-load intermittent occurred in one earlier 3.11 run and is undiagnosed. Day 7 results are in the Phase 1 acceptance report | Day 6 report; Day 6 final verification |
+> | **Execution** | **DISABLED**, hard-set in `autonomy.EXECUTION_POLICY_STATE`; no enabling state exists. Enforced at the execution boundary, composition root and configuration. Status and readiness report the policy (in source; the running backend still reports the pre-Day-4 hard-coded values) | `autonomy.py`; `tests/test_autonomy_policy.py` |
+> | **Strategy state** | Four strategies IMPLEMENTED (source), TESTED (synthetic), all behind one interface. Trend continuation is the deployed T6 setup (decision v2). Strategies 2–4 run on provisional, unvalidated parameters and are not deployed. **No strategy is empirically validated** | `JOHANNA_FOUR_STRATEGY_IMPLEMENTATION.md` |
+> | **Source control** | Latest commit `5931cb1` (four-strategy suite and related work). Phase 1 Day 2–6 changes are **uncommitted**; Git only on request | session repository context (no Git command run) |
 
 | Dimension | State | Evidence |
 |---|---|---|
@@ -91,6 +131,10 @@ Johanna never places, modifies or closes orders (§2).
 | **Automatic backups** | **Disabled** (no schedule). Pre-migration backups happen only during migrations | runbook |
 | **Execution** | Manual only. `autonomous_execution_active: false`; broker execution service disabled | `/status` (2026-11-20) |
 | **Strategy state** | Trend continuation: IMPLEMENTED, TESTED, DEPLOYED (decision v2); parameters **experimental, not validated**; non-gating diagnostics IMPLEMENTED (source), not deployed. Breakout-retest, range reversal and liquidity sweep: specified; executable implementation **BLOCKED** (no approved parameters) | `JOHANNA_FOUR_STRATEGY_SPECIFICATION.md` §J |
+| **L-P3 (2026-12-03)** | **Resolved (technical review).** The independent review of `range_reversal@v3` accepted all conditions on 2026-12-03; the risk register records a completed review and the feature-freeze gate's harness criterion is PERMITTED. The feature freeze itself is not declared (Phase 2 Day 8). *(Later: declared on 2026-12-03, contract v1 FROZEN; see the Phase 2 Day 8 row.)* **Correction (2026-12-03 10:46 UTC):** the backend started 2026-12-02 17:41:36 UTC (v2) is no longer running. The backend started by the user at 2026-12-03 08:22:19 UTC (PID 35416) most likely loaded v3, inferred from file times (`strategy_range.py` modified 07:17:48 UTC). v2 and v3 decision records may both exist (not inspected). Synthetic tests only; no empirical validation. The "Strategy state" row above predates the 2026-11-21 implementation of strategies 2–4 and is not updated by this entry | `docs/phase2-multi-timeframe-interface-design.md` §18.12–§18.15; outstanding work register row 31 |
+| **M15 (2026-12-03)** | **IMPLEMENTED (source), TESTED (synthetic); accepted at source level (independent review, as reported by the user); not deployed, not validated.** M15 is a T6 analysis timeframe; all four strategies and the coordinator run unchanged on it; H4 is shown beside it as context only (`htf_context`, never used by decisions, strategies or risk). Risk: M15 proposals expire at the next M15 close; with production cost terms none can be approved (no M15 holding assumption). M5/M1 deferred. Shadow, notifications, cost evidence, replay stay H1/H4/D1 | `docs/JOHANNA_M15_IMPLEMENTATION.md`; `tests/test_m15.py` |
+| **Phase 2 Day 8 (2026-12-03)** | **Update 2026-12-03 (approved finalisation): Phase 2 ACCEPTED (Days 7 and 8); feature contract v1 FROZEN.** Final verification passed on both interpreters (gate 345/345 PERMITTED, 1,976/1,976 targeted, ruff clean). D-C2 done (comment-only), L-P1 `mitigated` and resolved by contract, H4 Option B approved but not implemented (§8). *Original Day 8 entry:* Feature contract v1 PREPARED; harness criterion PERMITTED (3.13.3 and 3.11.8); user acceptance PENDING; feature freeze NOT DECLARED. L-P1 investigated: no integrity risk (availability only), no code change, register status `mitigated`, resolution by contract proposed. L-P2 and L-P4 remain (documented); L-P3 resolved. H4 role: option B recommended, pending approval, not implemented. Harness extended to M15 (test-only) | `docs/JOHANNA_PHASE2_DAY8_ACCEPTANCE.md`; register rows 33-36 |
+| **Phase 3 Day 1 (2026-12-03)** | **IMPLEMENTED (source), TESTED (synthetic); awaiting independent review (not accepted); not deployed.** The orchestrator evaluates all four strategies independently on the shared context: each strategy is evaluated exactly once, with its own copy of the T6 result, inside its own failure boundary (an exception becomes that strategy's `not_evaluable`, `<prefix>evaluation_error`; the other three continue). The context is verified after each strategy. Coordinator unchanged (no voting, no priority). *Historical note (added 2026-12-04): "Coordinator unchanged" was accurate on 2026-12-03, the date of this entry. It has since been superseded by coordinator v2 (Phase 3 closure cycle, K1/D-ORCH-1: `EVALUATION_INCOMPLETE`), and by the final integrity correction of 2026-12-04 (defect codes inspected before the status); see the banner above and `docs/JOHANNA_PHASE3_IMPLEMENTATION.md` §3.6 and §6.10* | `docs/JOHANNA_PHASE3_DAY1_ORCHESTRATION.md`; `tests/test_orchestration.py` |
 | **Approved policy** | 0.5% per trade; 2% daily on min(balance, equity); net 1:2; fresh equity; verified costs; structural target; manual execution | `RiskPolicy` (unchanged) |
 | **Proposed / unapproved** | All `DecisionParameters` values (experimental); every improvement-register gate; strategies 2–4 parameters; cost evidence | registers |
 
@@ -131,6 +175,10 @@ Johanna never places, modifies or closes orders (§2).
 | Live market | `live_market.py` | Quotes, bars and snapshots on demand; LIVE / CACHED / STALE / UNAVAILABLE labels |
 | Analysis (pure) | `analysis/` (`snapshot`, `closure`, `continuity`, `sessions`, `window`, `indicators`, `structure`, `volatility`, `engine`, `features`, `conditions`, `setups`, `decision`, `recency`, `targets`) | Deterministic T1–T6 pipeline. No clock, no I/O, no broker imports (test-enforced) |
 | Market analysis service | `market_analysis.py` | Runs the pipeline on a fresh snapshot and returns the analysis envelope |
+| Strategies (pure) | `analysis/strategy_interface.py` (registry, contract, candidate, identifiers), `strategy_contract.py`, `strategy_context.py` (shared read-only context, `context_id`, `context_integrity`), `strategy_records.py` (per-strategy decision records), `strategies.py` (the suite), `strategy_trend.py`, `strategy_breakout.py`, `strategy_range.py`, `strategy_sweep.py`, `strategy_params.py` | Four independent strategies on one shared context; contract completion and validation, failing closed. Phase 1 additions (Days 2–5) are in source, not deployed. See `JOHANNA_FOUR_STRATEGY_IMPLEMENTATION.md` §12 |
+| Coordination | `strategy_coordination.py` | Reads the four results (never changes them): agreement, conflict (no preference), duplicates, overlap, deterministic ranking. No voting, no strategy priority |
+| Autonomy policy | `autonomy.py` (Day 4) | Single source of truth for execution permission. Hard-set DISABLED; used by `domain/execution.py`, `application.py`, `config.py`, `operations.py` |
+| Activation | `activation.py`, `activation_evidence.py` (Day 6) | Persisted, sealed T4/TC6 evidence; per-evaluation activation eligibility. It gates nothing and never grants execution |
 | Account intelligence | `account_intelligence.py` | Account, instruments, exposure, money conversion |
 | Risk | `risk_engine.py` (pure), `risk_service.py` | Phase 4 construction, validation, sizing and the cost gate |
 | Costs | `cost_evidence.py`, `cost_policy.py` | Structured cost evidence and broker-terms fingerprints |
@@ -145,6 +193,7 @@ Johanna never places, modifies or closes orders (§2).
 - **Purity:** analysis and risk computation are pure and deterministic. All I/O sits at the edges.
 - **Read-only:** MT5 is never written to. No order code path exists.
 - **Fail-closed:** any missing, stale or unverifiable input produces `NO_TRADE`, `UNVERIFIED` or `REJECTED`, never an approval.
+- **Separated decisions (Phase 1):** strategy qualification, activation eligibility, coordinator review, Phase 4 risk approval and execution permission are separate. None grants the next; only `autonomy.py` decides execution, and it always denies.
 
 ---
 
@@ -471,6 +520,8 @@ These four strategies are **standing future development objectives**, not option
 
 > **Update 2026-11-21:** strategies 2–4 are IMPLEMENTED (source) and TESTED (synthetic), with a coordinated assessment and per-strategy Phase 4 construction, on provisional, unvalidated parameters. They are not deployed and not validated (`docs/JOHANNA_FOUR_STRATEGY_IMPLEMENTATION.md`). The 18.2–18.4 texts below describe the specification.
 
+> **Update 2026-11-27 (roadmap Phase 1):** all four strategies sit behind one shared interface and registry. Each produces its own validated decision record from one read-only shared context. Trend continuation runs only through that interface, as `trend_continuation@v2`, with its behaviour pinned to the pre-integration baseline. Downstream integration of strategies 2–4 is partial: Phase 4 constructs them only when the coordinator authorises; shadow evaluation and the activation policy cover trend continuation only. IMPLEMENTED (source), TESTED (synthetic); not deployed; not empirically validated (`JOHANNA_FOUR_STRATEGY_IMPLEMENTATION.md` §12).
+
 ### 18.2 Breakout and retest — PROPOSED
 
 - **Detection:** a confirmed break of a qualifying structural level, followed by a retest that holds.
@@ -574,7 +625,7 @@ These four strategies are **standing future development objectives**, not option
 | 2 | Production `CostTerms` empty, so no approvable proposal | HIGH (by design) | Awaiting approved cost evidence |
 | 3 | `gap_unknown` from peerless T4 continuity can block whole windows (R1) | MEDIUM | Open (F4) |
 | 4 | Cent-symbol D1 history depth for 661 candles unverified; D1 has 0 production decisions | MEDIUM | Open (F5) |
-| 5 | TC6 `evidence_id`/level and T4 reason codes not journaled | MEDIUM (audit) | Open |
+| 5 | TC6 `evidence_id`/level and T4 reason codes not journaled | MEDIUM (audit) | **IMPLEMENTED (source), TESTED** 2026-11-26 (roadmap Day 6; `t4_evidence` / `tc6_evidence`); not deployed. Rows recorded before deployment have no such evidence |
 | 6 | T6 parameters experimental and unvalidated | MEDIUM | Open (§19) |
 | 7 | TC4 pullback and TC1/TC2 bottlenecks | INFO | Under analysis |
 | 8 | Old-code T4 FAIL rows without a reason (17 Nov) | LOW | Historical anomaly |
@@ -585,6 +636,13 @@ These four strategies are **standing future development objectives**, not option
 | 13 | P6.2b.8 and B7.2 committed and pushed in `fdf662e` (2026-11-19); P6.2b.9, P6.2b.10, diagnostics and documents since then uncommitted | INFO | Commit on user request |
 | 14 | Windows/Edge `ERR_NO_BUFFER_SPACE` browser intermittents under parallel full-suite load (no application defect found) | MEDIUM (validation) | Open — decision in `docs/JOHANNA_OUTSTANDING_WORK_REGISTER.md` |
 | 15 | Risk tests with deals timestamped from the real clock fail within 60 s after 00:00 UTC | LOW (test-only) | See the closeout reports |
+| 16 | Journal list `state` reports `EXPIRED` from `as_of + timeframe`. `as_of_utc` is the open of the last closed candle, so a real decision is EXPIRED as soon as it is recorded (risk fixtures use the forming candle and hide this). The activation policy uses its own rule | MEDIUM (display/semantics) | Open; correction needs your decision (journal list, API, dashboard) |
+| 17 | Activation requirements defined for trend continuation only; strategies 2–4 are blocked (`activation_requirements_undefined`) | INFO (deferred) | Phase 3 decision |
+| 18 | The activation policy gates nothing (no consumer); downstream contract revalidation by coordinator and Phase 4 is also deferred | INFO (deferred) | Separate approval |
+| 19 | Phase 1 Days 2–6 (interface, records, autonomy policy, activation) not deployed: the backend (PID 9616) predates them | INFO | User-controlled restart |
+| 20 | Browser-harness page-load timeout (`.page-heading h1`) under full-suite load, e.g. `test_browser_chart_usability` on Python 3.11 (Day 6) | LOW (validation) | Open; undiagnosed (related to #12/#14) |
+| 21 | Trend continuation `not_qualified` without reason codes when a check is unavailable or not applicable (`REASON_CODES_REQUIRED = False`) | LOW (audit) | Preserved deliberately; changing it is a T6 decision-semantics change |
+| 22 | The execution-permission decision is not journalled | LOW (audit) | Open |
 
 ---
 
@@ -635,6 +693,7 @@ Any form of execution remains a distant, separately approved step: demo account 
 | P6.2b.10 | Clock-deterministic risk tests; Windows socket investigation | Test-only; PARTIAL report |
 | 2026-11-20 workday | Non-gating trend-continuation diagnostics; four-strategy spec §J; documentation accuracy | Implemented (source), tested; see closeout reports |
 | 2026-11-20 end of day | Historical replay framework (synthetic validation); acceptance matrix; browser validation policy proposal | Implemented (source), tested offline; not run on real data |
+| Roadmap Phase 1 (Days 1–7, 2026-11-25 to 2026-11-27) | Baseline inspection; shared strategy interface; decision records and context; autonomy policy; trend-continuation integration; activation checks and T4/TC6 evidence; Phase 1 acceptance review | Implemented (source), tested (synthetic); not deployed; uncommitted; acceptance pending (reports in `JohannaResearch/audits/`) |
 | — | This status document created | 2026-11-19 |
 
 **Status vocabulary: what is implemented vs. operational.** P6 through P6.2b.8 and B7.2 are committed (`fdf662e`); later work is uncommitted. "Deployed" means the running backend loaded that working-tree code at the last user restart (2026-11-20 08:21 UTC). It does not mean the code is committed, and a capability implemented in source is not a service that has been activated.

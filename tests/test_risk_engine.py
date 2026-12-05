@@ -720,10 +720,13 @@ def test_risk_modules_have_no_io_clock_or_providers() -> None:
     # P6.2b.1 cost evidence; P6.2b.8 the shared structural-target contract and T6's default
     # min_level_strength (both in the pure, test-enforced johanna.analysis package)
     # H-1: the coordinator, imported at call time (pure; it imports only this engine back)
+    # Gate8 (K1): the shared strategy-result contract, imported at call time (pure analysis
+    # package: no I/O, no clock) for Phase 4's independent integrity scan
     assert internal == {
         "johanna.cost_evidence",
         "johanna.analysis.targets",
         "johanna.analysis.features",
+        "johanna.analysis.strategy_interface",
         "johanna.strategy_coordination",
     }
     coordination = (SRC / "strategy_coordination.py").read_text(encoding="utf-8")

@@ -121,7 +121,7 @@ export function instrumentsMarkup(payload, status) {
 }
 
 export function accountPage() {
-  return `${pageHeading("Account & Broker", "Read-only account metrics and broker specifications from MT5", `<span id="account-heading-badge">${statusBadge(accountView().status)}</span>`)}<div id="account-content">${accountContent()}</div>`;
+  return `${pageHeading("Account & Instruments", "Read-only account metrics and broker instrument specifications from MT5", `<span id="account-heading-badge">${statusBadge(accountView().status)}</span>`)}<div id="account-content">${accountContent()}</div>`;
 }
 
 export function renderAccount() {

@@ -45,6 +45,17 @@ P6.1.1 (historical data reliability):
   retry schedule, strictly inside the window's deadline. The unchanged T4 pipeline judges every
   read; a gap that persists to the last attempt ends as the normal fail-closed rejection.
 
+Phase 2 Day 4 (peer-aware continuity on the scheduled path):
+
+- **Final attempt only.** An attempt that would be retried for history sync reads no peer. An
+  attempt that completes with ``gap_unknown`` re-evaluates the **same** base snapshot once with
+  peer evidence (``MarketAnalysisService.analyse_background_with_peers``): at most one read per
+  other pair, inside the attempt's ``background_reads``. Peers only refine the gap
+  (``gap_symbol_missing`` / market-wide PROVISIONAL); a refined window is never accepted.
+- **Contention unchanged.** A deferred or failed peer read is the attempt's contention or
+  backoff (``PEER_CONTENTION_CODES``), never a peer gap; other peer failures leave the peer
+  unusable and the gap ``gap_unknown``.
+
 P6.2a (shadow trade intents, HYPOTHETICAL -- NOT AN ORDER):
 
 - A completed candidate whose trade the risk engine constructed gets exactly one
@@ -97,6 +108,16 @@ STATUSES = ("PENDING", "RUNNING", *TERMINAL)
 _WORKER_FAILURES = frozenset({"timeout", "worker_failed", "mt5_busy"})
 # P6.1.1: T4 reasons that describe temporarily incomplete MT5 history (T3 / E1 codes, unchanged)
 HISTORY_SYNC_CODES = frozenset({"closed_history_gap", "closed_history_behind_tick", "gap_unknown"})
+# Phase 2 Day 4: on an attempt's final verdict, peer evidence replaces ``gap_unknown`` by
+# ``gap_symbol_missing`` (FAIL) or by the PROVISIONAL market-wide codes below. These never make
+# an attempt retryable (``HISTORY_SYNC_CODES`` is unchanged); they only label its outcome.
+PEER_REFINED_FAIL_CODES = frozenset({"gap_symbol_missing"})
+MARKET_WIDE_CODES = frozenset(
+    {"gap_market_wide_unverified", "closed_history_gap_market_wide_unverified"}
+)
+# A peer read failing with one of these means the attempt cannot complete now: the existing
+# contention (deferral) and backoff (worker failure) rules apply, exactly as for the base read.
+PEER_CONTENTION_CODES = frozenset({BACKGROUND_DEFERRED}) | _WORKER_FAILURES
 HISTORY_SLOTS_GATE = "T4.history_slots"
 HISTORY_SYNC_GATE = "T4.history_sync"
 _HISTORY_GATES = (HISTORY_SLOTS_GATE, HISTORY_SYNC_GATE)
@@ -364,9 +385,9 @@ def history_slot_gates(
     reasons = (validation.get("verdict") or {}).get("reasons") or []
     for reason in reasons:
         code = reason.get("code") if isinstance(reason, Mapping) else None
-        if code not in HISTORY_SYNC_CODES:
+        if code not in HISTORY_SYNC_CODES | PEER_REFINED_FAIL_CODES:
             continue
-        if code == "gap_unknown":  # T3: every gap record, exact and never truncated
+        if code in ("gap_unknown", "gap_symbol_missing"):  # T3: every gap, exact, untruncated
             for gap in reason.get("gaps") or []:
                 start, end = parse_utc(gap["start_utc"]), parse_utc(gap["end_utc"])
                 add(
@@ -425,18 +446,32 @@ def _history_outcome(envelope: Mapping[str, Any], retries: int, attempts: int) -
     no part): ``recovered`` (retried, then accepted or provisional), ``retries_exhausted``
     (still history-sync only at the last attempt), ``deadline_no_retry`` (history-sync only, but
     no retry fitted before the deadline), ``not_retried_mixed`` (with another failure) or
-    ``not_eligible`` (a rejection for other reasons)."""
+    ``not_eligible`` (a rejection for other reasons).
+
+    Phase 2 Day 4: peer evidence on the final attempt can turn ``gap_unknown`` into
+    ``gap_symbol_missing``; it is still a history-sync-only rejection for this label. A window
+    left provisional by a market-wide gap is ``market_wide_unverified`` (SKIPPED), never
+    ``recovered``: nothing recovered, the gap is only unverified on every peer."""
     state = t4_state(envelope)
     codes = t4_fail_codes(envelope)
+    sync_codes = HISTORY_SYNC_CODES | PEER_REFINED_FAIL_CODES
+    reasons = ((envelope.get("window_validation") or {}).get("verdict") or {}).get("reasons")
+    market_wide = sorted(
+        {r.get("code") for r in reasons or [] if isinstance(r, Mapping)} & MARKET_WIDE_CODES
+    )
+    extra: dict[str, Any] = {}
     if state == "rejected":
-        if history_sync_retryable(envelope):
+        if codes and set(codes) <= sync_codes:
             result, reason = (
                 ("FAIL", "retries_exhausted") if retries else ("SKIPPED", "deadline_no_retry")
             )
-        elif set(codes) & HISTORY_SYNC_CODES:
+        elif set(codes) & sync_codes:
             result, reason = "SKIPPED", "not_retried_mixed"
         else:
             result, reason = "SKIPPED", "not_eligible"
+    elif state == "provisional" and market_wide:
+        result, reason = "SKIPPED", "market_wide_unverified"
+        extra = {"provisional": market_wide}
     elif retries and state in ("accepted", "provisional"):
         result, reason = "PASS", "recovered"
     elif retries:
@@ -450,7 +485,13 @@ def _history_outcome(envelope: Mapping[str, Any], retries: int, attempts: int) -
             "result": result,
             "reason_code": reason,
             "detail": _json_detail(
-                {"retries": retries, "attempts": attempts, "verdict": state, "codes": codes}
+                {
+                    "retries": retries,
+                    "attempts": attempts,
+                    "verdict": state,
+                    "codes": codes,
+                    **extra,
+                }
             ),
         }
     ]
@@ -930,6 +971,10 @@ class ShadowEvaluationService:
                         record,
                     ],
                 )
+        if "gap_unknown" in ((envelope.get("window_validation") or {}).get("reason_codes") or []):
+            # Phase 2 Day 4: this attempt completes now (no history-sync retry is scheduled), so
+            # its final verdict may use peer evidence: the same base snapshot, re-evaluated.
+            envelope = self._with_peers(symbol, timeframe, envelope, snapshot)
         result = envelope.get("result") or {}
         decision = result.get("decision") or {}
         risk_result = None
@@ -944,6 +989,31 @@ class ShadowEvaluationService:
             "closure": candle.get("closure"),
             "window_close_utc": iso_z(close),
         }
+
+    def _with_peers(self, symbol: str, timeframe: str, envelope: dict, snapshot: dict) -> dict:
+        """The final verdict of a ``gap_unknown`` attempt with peer evidence (Phase 2 Day 4).
+
+        Only here, once per attempt, after the retry decision: earlier attempts are retried
+        with a fresh base read instead (a peer-refined code would end the P6.1.1 retries, and
+        peers cannot accept a window anyway). Peer reads run inside this attempt's
+        ``background_reads`` (never queued); a deferred or failed peer read is this attempt's
+        contention or backoff, exactly as for the base read. The peer-refined envelope can
+        never be accepted nor a candidate: if it were, the window fails (``evaluation_error``)
+        rather than being recorded."""
+        try:
+            refined = self.analysis.analyse_background_with_peers(
+                symbol, timeframe, snapshot, contention_codes=PEER_CONTENTION_CODES
+            )
+        except MarketUnavailable as exc:
+            raise self._unavailable(exc) from None
+        if refined is None:  # no gap the calendar leaves unexplained: nothing was read
+            return envelope
+        if (refined or {}).get("symbol") != symbol or refined.get("timeframe") != timeframe:
+            raise ValueError("envelope_mismatch: the peer analysis is not for this window's key")
+        outcome = ((refined.get("result") or {}).get("decision") or {}).get("outcome")
+        if t4_state(refined) == "accepted" or outcome == "TRADE_CANDIDATE":
+            raise ValueError("peer_evidence_invariant: peers accepted a gap_unknown window")
+        return refined
 
     def _last_history_read(self, cycle_id: str) -> datetime | None:
         """MT5 bars retrieval time of the attempt the latest history-sync retry was for."""
@@ -1554,6 +1624,9 @@ class ShadowEvaluationService:
                 "rejected_no_time_to_retry": sync.get("deadline_no_retry", 0),
                 "not_retried_mixed_reasons": sync.get("not_retried_mixed", 0),
                 "not_retried_other_rejections": sync.get("not_eligible", 0),
+                # Phase 2 Day 4: provisional because every informative peer also lacked the
+                # slots (never a closure, never recovered)
+                "provisional_market_wide_unverified": sync.get("market_wide_unverified", 0),
                 "retried_then_not_completed": sync_ended,
                 "missing_slot_records": slot_rows,
             },

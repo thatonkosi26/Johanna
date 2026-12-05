@@ -65,7 +65,7 @@ def test_proposal_response(tmp_path) -> None:
 @pytest.mark.parametrize(
     "query",
     [
-        "symbol=EURUSD&timeframe=M15",
+        "symbol=EURUSD&timeframe=M30",  # M15 is a T6 timeframe since 2026-12-03
         "symbol=EURGBP&timeframe=H1",
         "symbol=%3Cx%3E&timeframe=H1",
         "symbol=&timeframe=H1",

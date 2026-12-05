@@ -1,4 +1,4 @@
-import { state } from "./state.js";
+import { ANALYSIS_TIMEFRAMES, state } from "./state.js";
 import { esc, prefs, setInner, stamp, stampSeconds, tz } from "./format.js";
 import { CHART_PAD, chartData, chartGeometry, chartKey, clamp, drawable, timeLabel } from "./chart.js";
 import { CHECK_RESULT_LABELS, OUTCOME_CLASS, OUTCOME_LABELS, analysisStatus, analysisValue, candidateNotice, codeLabel, humanize } from "./analysis.js";
@@ -143,7 +143,7 @@ export function overlayModel(status, data, selection) {
   const fail = (mode, reason) => ({ mode, reason, layers: null, skipped: [], envelope: status?.envelope ?? null });
   if (!data?.bars?.length) return fail("none", "No chart data is loaded.");
   const kind = status?.state;
-  if (kind === "unsupported") return fail("none", "Analysis supports H1, H4 and D1 only.");
+  if (kind === "unsupported") return fail("none", `Analysis supports ${ANALYSIS_TIMEFRAMES.join(", ")} only.`);
   if (kind === "loading") return fail("none", "Waiting for the analysis of this pair and timeframe.");
   if (kind === "error") return fail("unavailable", "The analysis could not be loaded.");
   const envelope = status?.envelope;

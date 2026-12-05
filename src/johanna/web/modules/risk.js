@@ -1,10 +1,28 @@
 import { ANALYSIS_TIMEFRAMES, POLL, state } from "./state.js";
 import { emptyState, esc, pageHeading, prefs, reasonText, setInner, stamp, stampSeconds } from "./format.js";
 import { fetchJson, malformed } from "./api.js";
+import { hooks } from "./hooks.js";
+import { blockedMarkup, categorySummary, costIntelligenceMarkup, costReadinessMarkup, exposureMarkup, marginRows as marginRowsFor, reasonItem, refreshCostReadiness } from "./cost_risk.js";
+import { RESEARCH_RISK_APPROVED, STRATEGIES, STRATEGY_IDS, STRATEGY_LABEL, coordinatorStateLabel, eligibilityBanner, ensureTimeframePolicy, notDecisionEligibleText, researchWording, timeframeEligibility } from "./strategies.js";
 
 // ---------------------------------------------------------------- risk management (Phase 4)
-// Proposed trade parameters from /api/risk/proposal for the selected pair and timeframe.
+// Proposed trade parameters from /api/risk/proposal for the selected pair, timeframe and
+// strategy (the endpoint's existing ``strategy`` parameter; default trend continuation).
 // Read-only: there are no order, buy or sell controls, and nothing here implies execution.
+export const DEFAULT_RISK_STRATEGY = "trend_continuation";
+export const riskStrategy = () => (STRATEGY_IDS.includes(state.risk.strategy) ? state.risk.strategy : DEFAULT_RISK_STRATEGY);
+// Choosing another strategy requests that strategy's proposal; the previous answer is never
+// shown under the new selection (its key differs).
+export function setRiskStrategy(value) {
+  if (!STRATEGY_IDS.includes(value) || value === riskStrategy()) return;
+  state.risk.strategy = value;
+  renderRisk();
+  if (riskActive()) hooks.livePolling?.risk?.now();
+}
+export function riskStrategySelect() {
+  const current = riskStrategy();
+  return `<label class="sr-only" for="risk-strategy-select">Strategy</label><select class="select" id="risk-strategy-select" title="Which strategy's candidate the risk proposal is for">${STRATEGIES.map(([id, name]) => `<option value="${esc(id)}"${id === current ? " selected" : ""}>${esc(name)}</option>`).join("")}</select>`;
+}
 export const RISK_PAIRS = ["EURUSD", "GBPUSD", "USDJPY"]; // the backend's supported instruments
 export const RISK_EXPIRE_MS = 65000;
 export const RISK_STATUS = {
@@ -12,9 +30,9 @@ export const RISK_STATUS = {
   REJECTED: ["Rejected", "invalid"],
   UNVERIFIED: ["Unverified", "unverified"],
 };
-export const RISK_AREAS = [["data", "Data & setup"], ["construction", "Entry, SL & TP"], ["per_trade_risk", "Per-trade risk"], ["daily_risk", "Daily risk"], ["broker", "Broker"], ["margin", "Margin"], ["costs", "Costs (net 1:2)"]];
+export const RISK_AREAS = [["data", "Data & setup"], ["construction", "Entry, SL & TP"], ["per_trade_risk", "Per-trade risk"], ["daily_risk", "Daily risk"], ["broker", "Broker"], ["margin", "Margin"], ["costs", "Costs (net 1:2)"], ["exposure", "Exposure & correlation"]];
 
-export const riskKey = () => `${prefs().selected_currency_pair}|${prefs().selected_chart_timeframe}`;
+export const riskKey = () => `${prefs().selected_currency_pair}|${prefs().selected_chart_timeframe}|${riskStrategy()}`;
 export function riskProblem() {
   if (!RISK_PAIRS.includes(prefs().selected_currency_pair)) return `Proposals are available for ${RISK_PAIRS.join(", ")}; the selected pair is ${prefs().selected_currency_pair || "none"}.`;
   if (!ANALYSIS_TIMEFRAMES.includes(prefs().selected_chart_timeframe)) return `Proposals use the T6 analysis timeframes ${ANALYSIS_TIMEFRAMES.join(", ")}; the selected timeframe is ${prefs().selected_chart_timeframe}.`;
@@ -39,10 +57,18 @@ export function volumeText(sizing) {
 }
 export const plainNum = (value) => (typeof value === "number" && Number.isFinite(value) ? String(value) : "—");
 
-export function riskStatusChip(status) {
-  const [label, tone] = RISK_STATUS[status] ?? ["Unavailable", "unavailable"];
-  return `<span class="field-chip validation ${tone}" id="risk-status-chip" data-risk-status="${esc(status ?? "none")}">${esc(label)}</span>`;
+// The RE status as shown. An approval on a research-only (or unconfirmed) timeframe is never
+// presented as "approved for manual review" (DD-06): the status itself is unchanged.
+export function riskStatusLabel(status, timeframe) {
+  if (status === "APPROVED_FOR_MANUAL_REVIEW" && timeframe && researchWording(timeframe)) return [RESEARCH_RISK_APPROVED, "research"];
+  return RISK_STATUS[status] ?? ["Unavailable", "unavailable"];
 }
+export function riskStatusChip(status, timeframe = null) {
+  const [label, tone] = riskStatusLabel(status, timeframe);
+  const research = tone === "research";
+  return `<span class="field-chip validation ${tone}" id="risk-status-chip" data-risk-status="${esc(status ?? "none")}"${research ? " data-research-wording" : ""}>${esc(label)}</span>${research ? ` <span class="field-chip research-not-eligible" data-not-decision-eligible>${esc(notDecisionEligibleText(timeframe))}</span>` : ""}`;
+}
+const riskTimeframe = () => (state.risk.key === riskKey() ? state.risk.payload?.timeframe : null) ?? prefs().selected_chart_timeframe;
 export function riskRows(rows) {
   return `<div class="info-list">${rows.map(([label, value, key]) => `<div class="info-row"${key ? ` data-risk-field="${esc(key)}"` : ""}><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("")}</div>`;
 }
@@ -66,7 +92,7 @@ export function riskContent() {
   const freshness = stale
     ? `<div class="risk-stale" id="risk-stale">Not current: evaluated ${esc(stampSeconds(data.evaluated_at_utc))}${error ? ` · ${esc(error.message || reasonText(error.reason))}` : ""}. Do not use these parameters.</div>`
     : "";
-  const reasons = (list, cls) => list.length ? `<ul class="risk-list ${cls}">${list.map((item) => `<li><strong>${esc(item.area.replaceAll("_", " "))}</strong> ${esc(item.reason)}</li>`).join("")}</ul>` : "";
+  const reasons = (list, cls) => list.length ? `<ul class="risk-list ${cls}">${list.map(reasonItem).join("")}</ul>` : "";
   const setupRows = [
     ["Setup", setup.setup ? `${setup.setup.replaceAll("_", " ")}${setup.direction ? ` · ${setup.direction}` : ""}` : "—", "setup"],
     ["T6 decision", setup.t6_outcome ? `${setup.t6_outcome} · rule ${setup.t6_rule}` : "—", "t6"],
@@ -97,7 +123,7 @@ export function riskContent() {
     ["Total loss per lot (price + costs)", sizing.loss_per_lot?.total != null ? `${num(sizing.loss_per_lot.total, 4)} ${cur}` : "Not established", "total_per_lot"],
     ["Volume (theoretical → rounded down)", sizing.theoretical_volume != null ? `${num(sizing.theoretical_volume, 4)} → ${sizing.volume ?? "below minimum"}` : "—"],
     ["Broker volume", sizing.broker_volume ? `min ${sizing.broker_volume.min} · max ${sizing.broker_volume.max} · step ${sizing.broker_volume.step} · contract ${sizing.broker_volume.contract_size}` : "—"],
-    ["MT5 calculator (loss / reward)", sizing.mt5_calculator ? `${num(sizing.mt5_calculator.loss_at_stop)} / ${num(sizing.mt5_calculator.reward_at_target)} ${cur}` : "—"],
+    ["MT5 calculator (loss / reward)", sizing.mt5_calculator ? `${num(sizing.mt5_calculator.loss_at_stop)} / ${num(sizing.mt5_calculator.reward_at_target)} ${cur}${sizing.mt5_calculator.volume != null ? ` at ${sizing.mt5_calculator.volume} lots (minimum-volume check)` : ""}` : "—", "mt5_calculator"],
   ];
   const dailyRows = [
     ["Status", daily.status ?? "—", "daily_status"],
@@ -108,13 +134,10 @@ export function riskContent() {
     ["Open position risk", daily.open_position_risk != null ? `${num(daily.open_position_risk)} ${cur} (${daily.positions} open)` : "Unverified"],
     ["Pending order risk", daily.pending_order_risk != null ? `${num(daily.pending_order_risk)} ${cur} (${daily.pending_orders} pending)` : "Unverified"],
     ["Remaining allowance", daily.remaining != null ? `${num(daily.remaining)} ${cur}` : "Unverified", "daily_remaining"],
+    ["Utilisation (used / limit)", daily.used != null && daily.limit ? `${num(daily.used)} / ${num(daily.limit)} ${cur} (${num((daily.used / daily.limit) * 100, 1)} %)` : "Unverified", "daily_utilisation"],
+    ["This proposal (incl. costs)", daily.proposed != null ? `${num(daily.proposed)} ${cur} · remaining after ${num(daily.remaining_after)}` : "Not established", "daily_proposed"],
   ];
-  const marginRows = [
-    ["MT5 margin calculator", margin.mt5_calculator != null ? `${num(margin.mt5_calculator, 4)} ${cur}` : "—"],
-    ["Formula (contract × volume × rate / leverage)", margin.formula != null ? `${num(margin.formula, 4)} ${cur}` : "—"],
-    ["Free margin after", margin.free_margin_after != null ? `${num(margin.free_margin_after)} ${cur}` : "—", "free_margin_after"],
-    ["Margin level after", margin.margin_level_after_percent != null ? `${num(margin.margin_level_after_percent, 0)} %` : "—"],
-  ];
+  const marginRows = marginRowsFor(margin, cur);
   const validations = RISK_AREAS.map(([areaKey, label]) => {
     const v = data.validations?.[areaKey] ?? { status: "not_evaluated", checks: [] };
     return `<div class="info-row" data-validation="${areaKey}"><span>${esc(label)}</span><strong class="check-${v.status === "passed" ? "consistent" : v.status === "failed" ? "discrepancy" : "not_checkable"}">${esc(v.status.replaceAll("_", " "))}${v.checks.length ? `<small> · ${esc(v.checks.map((c) => c.detail).join("; "))}</small>` : ""}</strong></div>`;
@@ -126,11 +149,15 @@ export function riskContent() {
     ["Slippage", `${data.costs.slippage.status} · ${data.costs.slippage.treatment}`, "cost_slippage"],
     ["Net assumptions", (data.net_reward_risk?.assumptions ?? []).join(" · ")],
   ]) : "";
-  return `${freshness}
+  return `${freshness}${candidateVerdict(data)}
+    ${eligibilityBanner(data.timeframe)}
     <div class="risk-banner" id="risk-banner">${esc(data.note)}</div>
     ${data.net_reward_risk?.status === "unverified" ? `<div class="risk-stale" id="risk-net-unverified">Net costs unverified: the 1:2 reward:risk requirement after costs is NOT established${data.costs?.slippage?.status === "unmodelled" ? " because slippage is unmodelled (no verified estimate or bound)" : ""}${data.costs?.commission?.status === "unverified" ? "; no verified commission rate" : ""}. The gross ratio alone does not qualify this proposal, and no volume is verified against the 0.5% limit.</div>` : ""}
+    ${categorySummary(data)}
     ${data.rejection_reasons.length ? `<section class="panel"><div class="panel-head"><span class="panel-title">Rejection reasons</span><span class="panel-meta">${data.rejection_reasons.length}</span></div>${reasons(data.rejection_reasons, "rejections")}</section>` : ""}
     ${data.unverified.length ? `<section class="panel"><div class="panel-head"><span class="panel-title">Unverified</span><span class="panel-meta">BLOCKS APPROVAL</span></div>${reasons(data.unverified, "unverified-list")}</section>` : ""}
+    ${blockedMarkup(data)}
+    ${strategyAuthorisationMarkup(data)}
     <div class="account-grid">
       <section class="panel"><div class="panel-head"><span class="panel-title">T6 technical setup</span><span class="panel-meta">${esc(data.symbol)}${data.broker_symbol ? ` · ${esc(data.broker_symbol)}` : ""} · ${esc(data.timeframe)}</span></div><div id="risk-setup">${riskRows(setupRows)}</div></section>
       <section class="panel"><div class="panel-head"><span class="panel-title">Proposed trade parameters</span><span class="panel-meta">NOT AN ORDER</span></div><div id="risk-proposal">${p ? riskRows(proposalRows) : emptyState("No proposed parameters", "No trade was constructed; see the reasons above.")}</div></section>
@@ -141,27 +168,31 @@ export function riskContent() {
       <section class="panel"><div class="panel-head"><span class="panel-title">Margin</span><span class="panel-meta">READ-ONLY CALCULATION</span></div><div id="risk-margin">${riskRows(marginRows)}</div></section>
       <section class="panel"><div class="panel-head"><span class="panel-title">Validations</span><span class="panel-meta">ALL MUST PASS</span></div><div class="info-list" id="risk-validations">${validations}</div></section>
     </div>
+    <div class="account-grid">${exposureMarkup(data)}${costIntelligenceMarkup(data)}</div>
     ${costs ? `<section class="panel"><div class="panel-head"><span class="panel-title">Costs &amp; assumptions</span></div><div id="risk-costs">${costs}</div></section>` : ""}
+    ${costReadinessMarkup()}
     ${data.warnings.length ? `<div class="panel-note account-note" id="risk-warnings">${data.warnings.map(esc).join(" · ")}</div>` : ""}`;
 }
 
 export function riskPage() {
   const status = state.risk.key === riskKey() ? state.risk.payload?.status : null;
-  return `${pageHeading("Risk Management", "Proposed trade parameters for manual review · read-only · no order execution", `<span id="risk-heading-badge">${riskStatusChip(status)}</span>`)}<div id="risk-content">${riskContent()}</div>`;
+  return `${pageHeading("Current Candidate", "Candidate or NO_TRADE for the selected instrument and strategy, with the risk proposal for manual review · a proposal is not an order", `${riskStrategySelect()}<span id="risk-heading-badge">${riskStatusChip(status, riskTimeframe())}</span>`)}<div id="risk-content">${riskContent()}</div>`;
 }
 
 export function renderRisk() {
   if (state.page !== "risk") return;
   const status = state.risk.key === riskKey() ? state.risk.payload?.status : null;
-  setInner(document.querySelector("#risk-heading-badge"), riskStatusChip(status));
+  setInner(document.querySelector("#risk-heading-badge"), riskStatusChip(status, riskTimeframe()));
   setInner(document.querySelector("#risk-content"), riskContent());
 }
 
 export async function refreshRisk(poller) {
   const key = riskKey();
-  const [symbol, timeframe] = key.split("|");
+  const [symbol, timeframe, strategy] = key.split("|");
   const seq = ++state.risk.seq;
-  const query = new URLSearchParams({ symbol, timeframe });
+  const query = new URLSearchParams({ symbol, timeframe, strategy });
+  ensureTimeframePolicy().then((changed) => { if (changed) renderRisk(); });
+  refreshCostReadiness(poller).then(() => renderRisk()).catch(() => {});
   const result = await fetchJson(`/api/risk/proposal?${query}`, poller, POLL.riskTimeoutMs);
   if (result.aborted || seq !== state.risk.seq || key !== riskKey()) return "aborted";
   const payload = result.payload;
@@ -176,4 +207,75 @@ export async function refreshRisk(poller) {
   }
   renderRisk();
   return !error;
+}
+
+// The coordinator decision Phase 4 enforced for this strategy (``strategy_authorisation``) and the
+// market-ambiguity check (``market_ambiguity``), verbatim. Absent blocks are stated as absent:
+// Phase 4 stopped before reaching that check (its reasons are listed above).
+export function strategyAuthorisationMarkup(data) {
+  const auth = data.strategy_authorisation;
+  const ambiguity = data.market_ambiguity;
+  const sid = data.setup?.setup && STRATEGY_IDS.includes(data.setup.setup) ? data.setup.setup : riskStrategy();
+  const rows = [
+    ["Strategy", STRATEGY_LABEL[sid] ?? sid, "strategy"],
+    ["Strategy version", data.setup?.strategy_version ?? "—", "strategy_version"],
+    ["Coordinator authorisation", auth ? `${auth.authorised ? "Authorised" : "Not authorised"} · ${auth.reason ?? "no reason given"}` : "Not reached: no coordinator check was recorded for this proposal", "authorisation"],
+    ["Coordinator state", auth?.coordinator_state ? coordinatorStateLabel(auth.coordinator_state, researchWording(data.timeframe)).replaceAll("_", " ") : "—", "coordinator_state"],
+    ["Coordinator preferred", auth ? (auth.preferred ? STRATEGY_LABEL[auth.preferred] ?? auth.preferred : "none") : "—", "coordinator_preferred"],
+    ["Market ambiguity", ambiguity ? `directional bias ${String(ambiguity.directional_bias ?? "unknown").replaceAll("_", " ")}${ambiguity.trusted === false ? " · not trusted" : ""}` : "Not reached", "market_ambiguity"],
+  ];
+  return `<section class="panel" id="risk-strategy"><div class="panel-head"><span class="panel-title">Strategy &amp; coordinator</span><span class="panel-meta">${esc(STRATEGY_LABEL[sid] ?? sid)}</span></div>${riskRows(rows)}</section>`;
+}
+
+// ---------------------------------------------------------------- plain-language verdict (redesign)
+// First a sentence a trader can act on; the codes and evidence stay in the panels below. Strategy
+// evaluation, risk evaluation, eligibility and execution permission are shown as separate facts.
+export function candidateVerdict(data) {
+  const setup = data.setup ?? {};
+  const [riskLabel] = riskStatusLabel(data.status, data.timeframe);
+  const firstReason = data.rejection_reasons?.[0]?.reason ?? data.unverified?.[0]?.reason;
+  let kind = "no-trade";
+  let label = "NO_TRADE · a valid decision";
+  let text;
+  // Strategies 2-4: Phase 4's own ``strategy_candidate`` check says whether that strategy produced
+  // a qualified candidate (the T6 outcome describes trend continuation only).
+  const sid = STRATEGY_IDS.includes(setup.setup) ? setup.setup : riskStrategy();
+  const other = sid !== DEFAULT_RISK_STRATEGY;
+  const strategyCheck = other ? (data.validations?.data?.checks ?? []).find((c) => c.id === "strategy_candidate") : null;
+  // DD-06: only the decision timeframe can yield an actionable opportunity; an RE status on a
+  // research-only (or unconfirmed) timeframe is shown, but never as a candidate for review.
+  const eligibility = timeframeEligibility(data.timeframe);
+  const candidateFound = setup.t6_outcome && (other ? strategyCheck?.outcome === "passed" : setup.t6_outcome === "TRADE_CANDIDATE");
+  if (setup.t6_outcome && candidateFound && eligibility !== "decision") {
+    kind = "no-trade";
+    label = "Research candidate · not decision-eligible";
+    text = `${esc(other ? STRATEGY_LABEL[sid] : "Trend continuation")} on ${esc(data.symbol)} ${esc(data.timeframe)}: risk assessment <strong>${esc(riskLabel)}</strong>, recorded for research only. ${esc(data.timeframe)} cannot produce an actionable opportunity.`;
+  } else if (!setup.t6_outcome) {
+    kind = "unavailable";
+    label = "Not evaluable";
+    text = esc(firstReason ?? "The market analysis did not produce a result for this instrument.");
+  } else if (other && strategyCheck?.outcome === "passed") {
+    kind = "candidate";
+    label = "Candidate for manual review";
+    text = `${esc(STRATEGY_LABEL[sid])}: ${esc(data.direction ?? setup.direction ?? "")} ${esc(data.symbol)} on ${esc(data.timeframe)}: risk assessment <strong>${esc(riskLabel)}</strong>.${firstReason ? ` ${esc(firstReason)}` : ""} A proposal is not an order.`;
+  } else if (other) {
+    label = "No candidate · a valid decision";
+    text = `No ${esc(STRATEGY_LABEL[sid].toLowerCase())} candidate on ${esc(data.symbol)} ${esc(data.timeframe)}: ${esc(strategyCheck?.detail ?? firstReason ?? "no qualified candidate")}. Waiting is a decision, not an error.`;
+  } else if (setup.t6_outcome === "TRADE_CANDIDATE") {
+    kind = "candidate";
+    label = "Candidate for manual review";
+    text = `${esc(data.direction ?? setup.direction ?? "")} ${esc(data.symbol)} on ${esc(data.timeframe)}: risk assessment <strong>${esc(riskLabel)}</strong>.${firstReason ? ` ${esc(firstReason)}` : ""} A proposal is not an order.`;
+  } else {
+    text = `No trade on ${esc(data.symbol)} ${esc(data.timeframe)}: the market analysis did not produce a candidate${setup.t6_rule ? ` (rule ${esc(setup.t6_rule)})` : ""}. Waiting is a decision, not an error.`;
+  }
+  const facts = [
+    ["Strategy evaluation", other
+      ? esc(`${STRATEGY_LABEL[sid]} · ${strategyCheck ? (strategyCheck.outcome === "passed" ? "qualified candidate" : "no qualified candidate") : "not reached"}`)
+      : esc(setup.t6_outcome ? setup.t6_outcome.replaceAll("_", " ") : "not available")],
+    ["Risk evaluation", esc(riskLabel)],
+    ["Eligibility", eligibility !== "decision" ? `Not decision-eligible · ${esc(data.timeframe)} ${eligibility === "research" ? "is research-only" : "eligibility unconfirmed"}` : data.status === "APPROVED_FOR_MANUAL_REVIEW" ? "Eligible for manual review" : "Not eligible"],
+    ["Execution permission", "Disabled · Johanna never places orders"],
+  ];
+  return `<div class="verdict ${kind}" id="candidate-verdict" data-verdict="${kind}"><span class="verdict-label">${esc(label)}</span><span class="verdict-text">${text}</span></div>
+    <div class="metric-row candidate-facts" id="candidate-facts">${facts.map(([k, v]) => `<div class="metric"><span class="metric-label">${esc(k)}</span><span class="metric-value small">${v}</span></div>`).join("")}</div>`;
 }

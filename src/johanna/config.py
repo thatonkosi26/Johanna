@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from johanna.autonomy import ExecutionPolicyViolation, refuse_configured_execution
+
 
 class ConfigurationError(ValueError):
     """Invalid or unreadable Johanna configuration."""
@@ -163,10 +165,13 @@ class AppConfig:
         except (ValueError, KeyError) as exc:
             raise ConfigurationError(f"Invalid MT5 server clock: {exc}") from exc
         execution_enabled = boolean("execution_enabled", False)
-        if execution_enabled:
+        try:  # the central autonomy policy decides: configuration can never enable execution
+            refuse_configured_execution(execution_enabled)
+        except ExecutionPolicyViolation as exc:
             raise ConfigurationError(
-                "integrations.execution_enabled cannot be true; broker execution is not implemented"
-            )
+                "integrations.execution_enabled cannot be true; broker execution is not "
+                f"implemented ({exc})"
+            ) from None
         return cls(
             ServerConfig(host.strip(), port),
             StorageConfig(data_dir),

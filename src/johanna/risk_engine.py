@@ -117,7 +117,12 @@ UNVERIFIED = "UNVERIFIED"
 #    deferred, tied, below-minimum, no-candidate and not-evaluable states are refused
 # 7: H-1 (2026-11-22) -- the coordination is recomputed inside the engine; an analysis without
 #    a valid suite (the former legacy trend-continuation path) is refused
-RISK_ENGINE_VERSION = 7
+# 8: Phase 7 (2026-12-05) -- cost and risk intelligence: mandatory ``exposure`` area (open
+#    position count, directional currency risk, statistically correlated risk) enforced through
+#    the sizing budget; independent checks evaluated at volume bounds when costs are missing
+#    (no masking); partial-cost net reward:risk bound; structured categories and cost reason
+#    codes; portfolio allocation across simultaneous proposals (``apply_allocation``)
+RISK_ENGINE_VERSION = 8
 AUTHORISING_STATE = "CANDIDATE_FOR_PHASE4_REVIEW"
 TREND_CONTINUATION = "trend_continuation"
 STRATEGY_IDS = (
@@ -134,8 +139,11 @@ NOTE = (
     "place this trade; approval is not an instruction to trade and guarantees neither "
     "execution nor profit."
 )
-_TIMEFRAME_SECONDS = {"H1": 3600, "H4": 14400, "D1": 86400}
-# Every area must pass for an approval; "costs" is the F1 net reward:risk gate.
+# Entry validity (and the swap window that follows from it) is one candle of the analysed
+# timeframe -- the existing convention, applied unchanged to M15 (2026-12-03).
+_TIMEFRAME_SECONDS = {"M15": 900, "H1": 3600, "H4": 14400, "D1": 86400}
+# Every area must pass for an approval; "costs" is the F1 net reward:risk gate; "exposure"
+# (Phase 7) is the open-position, currency and correlated-risk limit area.
 MANDATORY_AREAS = (
     "data",
     "construction",
@@ -144,7 +152,85 @@ MANDATORY_AREAS = (
     "broker",
     "margin",
     "costs",
+    "exposure",
 )
+# Phase 7: every rejection and unverified item carries a category, so a consumer can tell a
+# verified rule breach from missing evidence without reading free text.
+CATEGORIES = (
+    "INPUT_UNAVAILABLE",  # market, account, analysis or exposure data missing or stale
+    "AUTHORISATION",  # coordinator authorisation, strategy candidate, market ambiguity
+    "CONSTRUCTION",  # entry, stop-loss, take-profit, gross reward:risk
+    "BROKER_SPECIFICATION",  # instrument specification, trade/execution mode, stops level
+    "CALCULATION_INCOMPLETE",  # conversion or calculator methods disagree or are unavailable
+    "COST_EVIDENCE",  # a required cost is not established (missing, expired, unconvertible)
+    "COST_LIMIT",  # established costs push the net reward:risk below the minimum
+    "BLOCKED_BY_COSTS",  # a check that needs established costs (dependent, not independent)
+    "RISK_LIMIT",  # per-trade or daily risk limit
+    "MARGIN",  # free margin or margin level
+    "EXPOSURE",  # open positions or directional currency risk limit
+    "CORRELATION",  # correlated-risk limit or missing correlation evidence
+    "ALLOCATION",  # simultaneous-proposal allocation within one decision cycle
+)
+_AREA_CATEGORY = {
+    "data": "INPUT_UNAVAILABLE",
+    "construction": "CONSTRUCTION",
+    "per_trade_risk": "RISK_LIMIT",
+    "daily_risk": "RISK_LIMIT",
+    "broker": "BROKER_SPECIFICATION",
+    "margin": "MARGIN",
+    "costs": "COST_EVIDENCE",
+    "exposure": "EXPOSURE",
+}
+_CHECK_CATEGORY = {
+    ("data", "strategy_authorisation"): "AUTHORISATION",
+    ("data", "evaluation_integrity"): "AUTHORISATION",
+    ("data", "strategy_conflict"): "AUTHORISATION",
+    ("data", "market_ambiguity"): "AUTHORISATION",
+    ("data", "strategy_candidate"): "AUTHORISATION",
+    ("data", "t6_candidate"): "AUTHORISATION",
+    ("data", "instrument_fields"): "BROKER_SPECIFICATION",
+    ("data", "instrument_verified"): "BROKER_SPECIFICATION",
+    ("data", "symbol_resolution"): "BROKER_SPECIFICATION",
+    ("per_trade_risk", "conversion"): "CALCULATION_INCOMPLETE",
+    ("per_trade_risk", "methods_agree"): "CALCULATION_INCOMPLETE",
+    ("per_trade_risk", "mt5_profit_calculator"): "CALCULATION_INCOMPLETE",
+    ("margin", "mt5_margin_calculator"): "CALCULATION_INCOMPLETE",
+    ("margin", "margin_reconciliation"): "CALCULATION_INCOMPLETE",
+    ("daily_risk", "exposure"): "INPUT_UNAVAILABLE",
+    ("daily_risk", "exposure_provenance"): "INPUT_UNAVAILABLE",
+    ("daily_risk", "trading_day"): "INPUT_UNAVAILABLE",
+    ("daily_risk", "deals"): "INPUT_UNAVAILABLE",
+    ("daily_risk", "reference_capital"): "INPUT_UNAVAILABLE",
+    ("daily_risk", "open_risk"): "INPUT_UNAVAILABLE",
+    ("costs", "net_reward_risk_bound"): "COST_LIMIT",
+    ("exposure", "exposure_inputs"): "INPUT_UNAVAILABLE",
+    ("exposure", "correlated_exposure"): "CORRELATION",
+}
+# ISO 4217 codes a symbol's legs are parsed against (structural exposure). A symbol whose legs
+# are not two of these is unclassifiable and fails closed (never zero). Shared with
+# ``opportunities`` (single source of truth).
+ISO_CURRENCIES = frozenset(
+    {
+        "AUD", "CAD", "CHF", "CNH", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "ILS",
+        "JPY", "MXN", "NOK", "NZD", "PLN", "RUB", "SEK", "SGD", "THB", "TRY", "USD", "ZAR",
+    }
+)  # fmt: skip
+
+
+def pair_legs(symbol: Any) -> tuple[str, str] | None:
+    """The two currency legs of a pair or broker symbol (``EURUSD``, ``EURUSDc``); ``None`` when
+    they cannot be established (fail closed: never guessed)."""
+    if not isinstance(symbol, str) or len(symbol) < 6:
+        return None
+    head = symbol[:6]
+    if not head.isalpha() or not head.isupper():
+        return None
+    base, quote = head[:3], head[3:]
+    if base not in ISO_CURRENCIES or quote not in ISO_CURRENCIES or base == quote:
+        return None
+    return base, quote
+
+
 REWARD_RISK_BASIS = (
     "gross_reward_risk includes the spread once (entry at the executable side, exits at the "
     "trigger side) and excludes commission, swap and slippage"
@@ -179,6 +265,15 @@ class RiskPolicy:
     max_account_age_seconds: float = 10.0
     max_analysis_age_seconds: float = 60.0
     calc_tolerance: float = 0.01  # relative agreement required between methods
+    # Phase 7 exposure limits (fixed policy, derived from the per-trade limit; not settable from
+    # any API or dashboard control -- saved preferences are compared, never applied):
+    # - open positions + pending orders + this proposal <= max_daily_risk / max_risk_per_trade;
+    # - risk to stop-loss long (or short) any one currency <= 3 x the per-trade limit;
+    # - risk in one statistically correlated group <= 3 x the per-trade limit.
+    max_open_positions: int = 4
+    max_currency_risk: float = 0.015  # 1.5% of min(balance, equity) per currency direction
+    max_correlated_risk: float = 0.015  # 1.5% of min(balance, equity) per correlated group
+    correlation_threshold: float = 0.70  # |effective rho| (conservative 95% bound) >= this
     execution: str = "manual_only"
     mt5_access: str = "read_only"
 
@@ -203,6 +298,17 @@ class RiskPolicy:
             raise ValueError("per-trade risk cannot exceed the daily risk limit")
         if self.min_reward_risk < 1:
             raise ValueError("minimum reward:risk must be at least 1")
+        number("max_currency_risk", 0.0, 0.10)
+        number("max_correlated_risk", 0.0, 0.10)
+        number("correlation_threshold", 0.0, 0.99)
+        if (
+            isinstance(self.max_open_positions, bool)
+            or not isinstance(self.max_open_positions, int)
+            or not 1 <= self.max_open_positions <= 50
+        ):
+            raise ValueError("max_open_positions must be a whole number from 1 to 50")
+        if min(self.max_currency_risk, self.max_correlated_risk) < self.max_risk_per_trade:
+            raise ValueError("exposure limits cannot be below the per-trade risk limit")
         if self.execution != "manual_only" or self.mt5_access != "read_only":
             raise ValueError("Johanna is manual-only and read-only")
 
@@ -259,6 +365,12 @@ class RiskInputs:
     requested_symbol: str | None = None  # as requested (pair or broker symbol, e.g. EURUSDc)
     costs: CostTerms = field(default=COST_TERMS)
     strategy_id: str = TREND_CONTINUATION  # which strategy's candidate to construct
+    # Phase 7: correlation estimates (``johanna.correlation.estimate``) keyed by the exposure
+    # item's symbol as read (e.g. ``GBPUSDc``). Missing -> correlation not established.
+    correlations: Mapping[str, Mapping[str, Any]] | None = None
+    # D16: where ``costs`` came from (``johanna.cost_gate`` view: source, status, evidence
+    # class, approved components). Reported verbatim; never used to decide anything.
+    cost_source: Mapping[str, Any] | None = None
 
 
 # ====================================================================== helpers
@@ -384,24 +496,65 @@ class _Result:
                 name: {"status": "not_evaluated", "checks": []} for name in MANDATORY_AREAS
             },
             "daily_risk": None,
+            "exposure": None,
+            "cost_impact": None,
+            "allocation": None,
+            "blocked_checks": [],
+            "categories": None,
             "rejection_reasons": self.rejections,
             "unverified": self.unverified,
             "warnings": self.warnings,
             "note": NOTE,
         }
 
-    def check(self, area: str, check_id: str, outcome: str, detail: str) -> None:
-        """Record a check: ``passed``, ``failed`` (rejection) or ``unverified``."""
+    def check(
+        self,
+        area: str,
+        check_id: str,
+        outcome: str,
+        detail: str,
+        *,
+        category: str | None = None,
+        blocked_by: str | None = None,
+    ) -> None:
+        """Record a check: ``passed``, ``failed`` (rejection) or ``unverified``.
+
+        Phase 7: every entry carries a ``category`` (``CATEGORIES``); a check that could not be
+        evaluated only because transaction costs are not established carries
+        ``blocked_by="costs"`` (category ``BLOCKED_BY_COSTS``) and is listed in
+        ``blocked_checks`` -- a dependent result, distinct from an independent failure."""
+        if blocked_by is not None:
+            category = "BLOCKED_BY_COSTS"
+        category = category or _CHECK_CATEGORY.get((area, check_id)) or _AREA_CATEGORY[area]
+        if category not in CATEGORIES:
+            raise ValueError(f"unknown category {category!r}")
+        entry: dict[str, Any] = {
+            "id": check_id,
+            "outcome": outcome,
+            "detail": detail,
+            "category": category,
+        }
+        if blocked_by is not None:
+            entry["blocked_by"] = blocked_by
         validation = self.data["validations"][area]
-        validation["checks"].append({"id": check_id, "outcome": outcome, "detail": detail})
+        validation["checks"].append(entry)
         states = {c["outcome"] for c in validation["checks"]}
         validation["status"] = (
             "failed" if "failed" in states else "unverified" if "unverified" in states else "passed"
         )
+        reason: dict[str, Any] = {
+            "area": area,
+            "id": check_id,
+            "reason": detail,
+            "category": category,
+        }
+        if blocked_by is not None:
+            reason["blocked_by"] = blocked_by
+            self.data["blocked_checks"].append({"area": area, "id": check_id, "reason": detail})
         if outcome == "failed":
-            self.rejections.append({"area": area, "id": check_id, "reason": detail})
+            self.rejections.append(reason)
         elif outcome == "unverified":
-            self.unverified.append({"area": area, "id": check_id, "reason": detail})
+            self.unverified.append(reason)
 
     def status(self) -> str:
         if self.rejections:
@@ -414,49 +567,57 @@ class _Result:
 
     def done(self) -> dict[str, Any]:
         self.data["status"] = self.status()
+        self.data["categories"] = categories_of(self.data)
         return self.data
+
+
+def categories_of(data: Mapping[str, Any]) -> dict[str, list[str]]:
+    """Distinct categories of a result's rejections and unverified items (sorted, stable)."""
+    out: dict[str, list[str]] = {}
+    for key in ("rejection_reasons", "unverified"):
+        items = data.get(key) or []
+        out[key] = sorted(
+            {i.get("category") for i in items if isinstance(i, Mapping) and i.get("category")}
+        )
+    return out
 
 
 # ====================================================================== stage 1
 def plan_trade(inputs: RiskInputs) -> dict[str, Any]:
-    """Validate, construct and size. Returns ``{"result", "calc_requests", "context"}``."""
+    """Validate, construct and size. Returns ``{"result", "calc_requests", "context"}``.
+
+    Phase 7 (no masking): when transaction costs are not established, the checks that do not
+    depend on costs are still evaluated -- the broker checks always, and the MT5 profit
+    calculator, free margin and margin level at the volume *bounds* (the broker minimum and
+    the price-risk-only maximum; costs can only lower the volume). A failure that holds at
+    every possible volume is a rejection; anything that needs the cost-inclusive volume is
+    reported as blocked by costs (``blocked_checks``)."""
     r = _Result(inputs)
     policy = inputs.policy
     account = _account(inputs, r)
     instrument = _instrument(inputs, r)
     setup = _setup(inputs, r)
     daily = _daily(inputs, r, account)
-    plan: dict[str, Any] = {"result": r, "calc_requests": [], "context": {}}
+    _position_count(inputs, r, daily)
+    plan: dict[str, Any] = {"result": r, "calc_requests": [], "context": {}, "mode": None}
     if setup is None or instrument is None or account is None:
         return plan  # later stages stay "not_evaluated"; the status is never approved
     trade = _construct(inputs, r, setup, instrument)
     if trade is None:
         return plan
+    _broker(r, account, instrument, trade)
+    exposure = _exposure(inputs, r, daily, trade, instrument)
     money = _price_money(inputs, r, account, instrument, trade)
     if money is None:
         return plan
     costs = _cost_components(inputs, account, instrument, trade)
     r.data["costs"] = costs["view"]
     _net_gate(inputs, r, account, trade, money, costs)
-    sizing = _size(inputs, r, account, instrument, daily, money, costs)
+    sizing = _size(inputs, r, account, instrument, daily, money, costs, exposure)
     if sizing is None:
         return plan
-    _broker(r, account, instrument, trade)
-    if not sizing["verified"]:
-        r.check(
-            "margin",
-            "margin_volume",
-            "unverified",
-            "no verified volume (transaction costs not established): margin not evaluated",
-        )
-        return plan  # no calculator call for a volume that is not actionable
+    _exposure_limits(r, account, exposure, sizing)
     side, broker = trade["side"], instrument["broker_symbol"]
-    volume = sizing["volume"]
-    plan["calc_requests"] = [
-        ("profit", side, broker, volume, trade["entry"], trade["stop_loss"]),
-        ("profit", side, broker, volume, trade["entry"], trade["take_profit"]),
-        ("margin", side, broker, volume, trade["entry"]),
-    ]
     plan["context"] = {
         "account": account,
         "instrument": instrument,
@@ -465,6 +626,27 @@ def plan_trade(inputs: RiskInputs) -> dict[str, Any]:
         "daily": daily,
         "policy": policy,
     }
+    if not sizing["verified"]:
+        # Bounds mode: minimum volume for the calculator reconciliation and the margin floor;
+        # the price-risk-only volume (an upper bound) for the margin ceiling.
+        low = instrument["volume_min"]
+        high = sizing["illustrative_volume_price_risk_only"]["value"] or low
+        plan["mode"] = "bounds"
+        plan["context"]["bounds"] = {"low": low, "high": high}
+        plan["calc_requests"] = [
+            ("profit", side, broker, low, trade["entry"], trade["stop_loss"]),
+            ("profit", side, broker, low, trade["entry"], trade["take_profit"]),
+            ("margin", side, broker, low, trade["entry"]),
+            ("margin", side, broker, high, trade["entry"]),
+        ]
+        return plan
+    volume = sizing["volume"]
+    plan["mode"] = "verified"
+    plan["calc_requests"] = [
+        ("profit", side, broker, volume, trade["entry"], trade["stop_loss"]),
+        ("profit", side, broker, volume, trade["entry"], trade["take_profit"]),
+        ("margin", side, broker, volume, trade["entry"]),
+    ]
     return plan
 
 
@@ -678,6 +860,16 @@ def _setup(inputs: RiskInputs, r: _Result) -> dict[str, Any] | None:
     ):
         r.check("data", "analysis_fresh", "unverified", "T6 evaluation missing or too old")
         return None
+    if inputs.timeframe not in _TIMEFRAME_SECONDS:
+        # M15 (2026-12-03): entry validity is one candle of the analysed timeframe; without a
+        # candle length no expiry (or swap window) exists, so nothing is approved (fail closed).
+        r.check(
+            "data",
+            "analysis_timeframe",
+            "failed",
+            f"no candle length for timeframe {inputs.timeframe!r}: entry validity not established",
+        )
+        return None
     if inputs.strategy_id != TREND_CONTINUATION:
         return _strategy_setup(inputs, r, envelope, result)
     if decision.get("outcome") != "TRADE_CANDIDATE":
@@ -702,6 +894,8 @@ def _setup(inputs: RiskInputs, r: _Result) -> dict[str, Any] | None:
     r.check("data", "t6_candidate", "passed", f"T6 R7 trade candidate ({direction})")
     if _coordination_blocks(envelope, result, r, TREND_CONTINUATION):
         return None
+    if _market_ambiguity_blocks(result, r):
+        return None
     features = result.get("features") or {}
     return {
         "direction": direction,
@@ -712,6 +906,8 @@ def _setup(inputs: RiskInputs, r: _Result) -> dict[str, Any] | None:
 
 
 _STATE_REASONS = {
+    "EVALUATION_INCOMPLETE": "evaluation incomplete: at least one strategy was not reliably "
+    "evaluated, so no candidate can be authorised",
     "NO_CANDIDATE": "the coordinator found no qualified candidate on this candle",
     "NOT_EVALUABLE": "the coordinator could not evaluate the strategies on this candle",
     "CANDIDATES_TIED": "candidates are tied on every ranking criterion: none is authorised "
@@ -819,6 +1015,67 @@ def _coordination_blocks(
     fresh = _recompute_coordination(suite)
     if fresh is None:
         return refuse("the strategy suite is malformed: the coordination cannot be recomputed")
+    # K1 (D-ORCH-1): Phase 4's own scan of every strategy result, independent of any supplied
+    # or recomputed coordination state. A defect (contract violation, evaluation error,
+    # unrecognised or missing explanation, malformed or missing result) refuses every strategy.
+    # Gate8 (K1 as clarified by the user): the scan also applies the shared strategy-result
+    # contract to every result as found in the supplied suite -- identity against the suite key,
+    # registry versions, invalidation and applicability against the status, the candidate and its
+    # consistency -- without trusting that the strategy interface ran.
+    # Gate9 (K1 as clarified by the user): every result must also belong to this analysis --
+    # its symbol, timeframe and as_of_utc equal the T6 result's (the suite's as_of_utc and
+    # snapshot were bound to it just above) and its market_context_ref.context_id equals the
+    # suite's context_id. A consistently rebuilt result from another analysis is a defect.
+    from johanna.analysis.strategy_interface import (  # noqa: PLC0415 (pure analysis contract)
+        analysis_binding_errors,
+        result_integrity_errors,
+    )
+    from johanna.strategy_coordination import evaluation_integrity  # noqa: PLC0415 (cycle)
+
+    binding = {
+        "symbol": result.get("symbol"),
+        "timeframe": result.get("timeframe"),
+        "as_of_utc": as_of,
+        "context_id": suite.get("context_id"),
+    }
+
+    def contract_and_binding(sid: Any, record: Any) -> list[str]:
+        return analysis_binding_errors(record, binding) + result_integrity_errors(sid, record)
+
+    integrity = evaluation_integrity(suite.get("results"), contract_and_binding)
+    if not integrity["complete"]:
+        defects = "; ".join(f"{d['strategy_id']}: {d['reason']}" for d in integrity["defects"])
+        recomputed = fresh["final"].get("state")
+        return _authorisation(
+            r,
+            strategy_id,
+            authorised=False,
+            state=recomputed
+            if recomputed in ("EVALUATION_INCOMPLETE", "NOT_EVALUABLE")
+            else "EVALUATION_INCOMPLETE",
+            preferred=None,
+            check_id="evaluation_integrity",
+            reason=f"{_STATE_REASONS['EVALUATION_INCOMPLETE']} ({defects})",
+        )
+    if strategy_id == TREND_CONTINUATION:
+        # Trend continuation is constructed from the T6 opportunity, the coordination from the
+        # suite's trend-continuation result (mapped from that same opportunity). A qualified
+        # suite result must agree with it (a non-qualified one is refused by the coordinator).
+        tc = (suite.get("results") or {}).get(TREND_CONTINUATION) or {}
+        recorded = tc.get("direction")
+        constructed = (result.get("opportunity") or {}).get("direction")
+        if tc.get("setup_status") == "qualified" and recorded != constructed:
+            return _authorisation(
+                r,
+                strategy_id,
+                authorised=False,
+                state="EVALUATION_INCOMPLETE",
+                preferred=None,
+                check_id="evaluation_integrity",
+                reason=f"{_STATE_REASONS['EVALUATION_INCOMPLETE']} (trend_continuation: the "
+                f"suite's result ({recorded}) contradicts the T6 opportunity Phase 4 would "
+                f"construct ({constructed}))",
+            )
     supplied = block.get("coordination")
     final = fresh["final"].get("state")
     preferred = fresh.get("preferred")
@@ -838,6 +1095,16 @@ def _coordination_blocks(
             preferred,
         )
     coordination = fresh
+    if final == "EVALUATION_INCOMPLETE":  # also covered by the scan above (defence in depth)
+        return _authorisation(
+            r,
+            strategy_id,
+            authorised=False,
+            state=final,
+            preferred=None,
+            check_id="evaluation_integrity",
+            reason=_STATE_REASONS["EVALUATION_INCOMPLETE"],
+        )
     if final == "CONFLICT_NO_PREFERENCE":
         return _authorisation(
             r,
@@ -880,6 +1147,45 @@ def _coordination_blocks(
         preferred=preferred,
         reason=f"{strategy_id} is not authorised by the coordinator: {why}",
     )
+
+
+_AMBIGUOUS_BIAS = ("undetermined", "conflicting")
+_KNOWN_BIAS = ("bullish", "bearish", "neutral", *_AMBIGUOUS_BIAS)
+
+
+def _market_ambiguity_blocks(result: Mapping[str, Any], r: _Result) -> bool:
+    """K11 (NT-C): no construction for any strategy while the trusted T6 market condition
+    reports an ambiguous directional bias (``undetermined`` -- T6 R3 -- or ``conflicting`` --
+    T6 R4). The trusted state is read, not the T6 rule id, so TC-only refusals (R5, the R4
+    V2 veto) do not block strategies 2-4. Missing, untrusted or malformed data fails closed.
+    Strategy results themselves are left untouched (diagnostics are preserved)."""
+    market = result.get("market_condition")
+    dims = market.get("dimensions") if isinstance(market, Mapping) else None
+    bias = dims.get("directional_bias") if isinstance(dims, Mapping) else None
+    state = bias.get("state") if isinstance(bias, Mapping) else None
+    trusted = market.get("trusted") is True if isinstance(market, Mapping) else False
+    r.data["market_ambiguity"] = {"directional_bias": state, "trusted": trusted}
+    if not trusted or not isinstance(state, str) or state not in _KNOWN_BIAS:
+        r.check(
+            "data",
+            "market_ambiguity",
+            "failed",
+            "the trusted market condition's directional bias is missing or malformed "
+            f"({state!r}): no candidate can be constructed (fail closed)",
+        )
+        return True
+    if state in _AMBIGUOUS_BIAS:
+        r.check(
+            "data",
+            "market_ambiguity",
+            "failed",
+            f"the market is ambiguous: directional bias is {state} (T6 "
+            f"{'R3' if state == 'undetermined' else 'R4'}): no candidate is constructed for "
+            "any strategy",
+        )
+        return True
+    r.check("data", "market_ambiguity", "passed", f"directional bias is {state} (not ambiguous)")
+    return False
 
 
 def _strategy_setup(
@@ -929,12 +1235,15 @@ def _strategy_setup(
     r.check("data", "strategy_candidate", "passed", f"{sid} qualified candidate ({direction})")
     if _coordination_blocks(envelope, result, r, sid):
         return None
+    if _market_ambiguity_blocks(result, r):
+        return None
     return {
         "direction": direction,
         "features": result.get("features") or {},
         "opportunity": None,
         "result": result,
         "strategy": strategy,
+        "strategy_id": sid,
     }
 
 
@@ -994,6 +1303,7 @@ def _daily(inputs: RiskInputs, r: _Result, account: dict[str, Any] | None) -> di
         return daily
     realised = breakdown["total"]
     open_risk, pending_risk = 0.0, 0.0
+    exposure_items: list[dict[str, Any]] = []
     for kind, items in (
         ("position", value.get("positions") or []),
         ("pending order", value.get("orders") or []),
@@ -1020,6 +1330,14 @@ def _daily(inputs: RiskInputs, r: _Result, account: dict[str, Any] | None) -> di
                 open_risk += risk["amount"]
             else:
                 pending_risk += risk["amount"]
+            exposure_items.append(
+                {
+                    "kind": kind,
+                    "symbol": item.get("symbol"),
+                    "side": item.get("side"),
+                    "risk": float(risk["amount"]),
+                }
+            )
     daily.update(
         positions=len(value.get("positions") or []),
         pending_orders=len(value.get("orders") or []),
@@ -1051,7 +1369,271 @@ def _daily(inputs: RiskInputs, r: _Result, account: dict[str, Any] | None) -> di
     daily.update(limit=round(limit, 2), used=round(used, 2), remaining=round(limit - used, 2))
     daily["status"] = "verified"
     daily["_limit"], daily["_used"] = limit, used
+    daily["_items"], daily["_reference"] = exposure_items, reference
     return daily
+
+
+def _position_count(inputs: RiskInputs, r: _Result, daily: dict[str, Any]) -> None:
+    """Phase 7: open positions + pending orders + this proposal <= ``max_open_positions``.
+    Independent of costs, volume and the trade construction."""
+    limit = inputs.policy.max_open_positions
+    if daily.get("status") != "verified":
+        r.check(
+            "exposure",
+            "exposure_inputs",
+            "unverified",
+            "open positions and pending orders not verified: exposure limits not evaluated",
+        )
+        return
+    count = daily["positions"] + daily["pending_orders"]
+    if count + 1 > limit:
+        r.check(
+            "exposure",
+            "open_positions",
+            "failed",
+            f"{daily['positions']} open position(s) + {daily['pending_orders']} pending order(s) "
+            f"+ this proposal = {count + 1} exceeds the limit of {limit}",
+        )
+        return
+    r.check(
+        "exposure",
+        "open_positions",
+        "passed",
+        f"{count} open/pending + this proposal = {count + 1} <= limit {limit}",
+    )
+
+
+def _legs_view(symbol: Any, side: Any) -> dict[str, str] | None:
+    """``{currency: "long"|"short"}`` for a buy/sell on ``symbol``; ``None`` if unclassifiable."""
+    legs = pair_legs(symbol)
+    if legs is None or side not in ("buy", "sell"):
+        return None
+    base, quote = legs
+    return {base: "long", quote: "short"} if side == "buy" else {base: "short", quote: "long"}
+
+
+def _effective_correlation(estimate: Mapping[str, Any], same_side: bool) -> dict[str, Any]:
+    """Direction-adjusted view of a ``johanna.correlation.estimate`` (same rule as
+    ``correlation.effective``; kept here so the engine stays free of I/O imports): for opposite
+    sides the sign flips; ``upper`` is the conservative (most correlated) end of the interval.
+    A malformed estimate gives ``upper = None``: correlation unknown (never uncorrelated, and
+    never a verified breach from missing evidence)."""
+    sign = 1.0 if same_side else -1.0
+    lo, hi, rho = estimate.get("ci_low"), estimate.get("ci_high"), estimate.get("rho")
+    if not (_finite(lo) and _finite(hi) and _finite(rho)):
+        return {"rho": None, "upper": None, "lower": None}
+    lo, hi = lo * sign, hi * sign
+    return {"rho": round(rho * sign, 6), "upper": max(lo, hi), "lower": min(lo, hi)}
+
+
+def _exposure(
+    inputs: RiskInputs,
+    r: _Result,
+    daily: dict[str, Any],
+    trade: dict[str, Any],
+    ins: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Phase 7 structural currency exposure and statistical correlated exposure.
+
+    Returns the risk headroom (account currency) the proposal may use under each limit; the
+    sizing budget is capped by it, so the volume is chosen inside every limit. ``None`` when
+    the open exposure is not verified (already reported by ``_position_count``).
+
+    - Currency: each open position / pending order adds its verified risk to stop-loss to the
+      currency it is long and the currency it is short. Opposite directions are **not netted**
+      (conservative). An item whose legs cannot be classified counts against both of the
+      proposal's legs.
+    - Correlation: an item is in the proposal's correlated group when it is the same instrument
+      on the same side, or its direction-adjusted correlation's conservative (upper) 95% bound
+      is >= ``correlation_threshold``. Opposite sides of positively correlated instruments
+      offset and are excluded. An item with no usable estimate is *possibly* correlated: if
+      the known group already leaves no headroom the rejection stands; otherwise the result is
+      unverified (``CORRELATION``) -- never treated as uncorrelated.
+    """
+    policy = inputs.policy
+    if daily.get("status") != "verified":
+        return None
+    side = trade["side"]
+    proposal_legs = _legs_view(inputs.symbol, side) or {}
+    reference = daily["_reference"]
+    currency_limit = reference * policy.max_currency_risk
+    group_limit = reference * policy.max_correlated_risk
+    proposal_pair = pair_legs(inputs.symbol)
+    sums: dict[str, float] = dict.fromkeys(proposal_legs, 0.0)
+    known, unknown = 0.0, 0.0
+    members: list[dict[str, Any]] = []
+    correlations = inputs.correlations or {}
+    for item in daily["_items"]:
+        legs = _legs_view(item["symbol"], item["side"])
+        for currency, direction in proposal_legs.items():
+            if legs is None or legs.get(currency) == direction:
+                sums[currency] += item["risk"]
+        same_instrument = proposal_pair is not None and pair_legs(item["symbol"]) == proposal_pair
+        same_side = item["side"] == side
+        entry = {
+            "kind": item["kind"],
+            "symbol": item["symbol"],
+            "side": item["side"],
+            "risk": round(item["risk"], 4),
+            "rho": None,
+            "upper": None,
+            "evidence": None,
+            "membership": None,
+        }
+        if item["side"] not in ("buy", "sell"):
+            entry["evidence"] = "side of the open item unknown"
+            correlated = None
+        elif same_instrument:
+            entry.update(rho=1.0 if same_side else -1.0, upper=1.0 if same_side else -1.0)
+            entry["evidence"] = "identity (same instrument)"
+            correlated: bool | None = same_side
+        else:
+            estimate = correlations.get(item["symbol"]) if item["symbol"] else None
+            if isinstance(estimate, Mapping) and estimate.get("status") == "estimated":
+                eff = _effective_correlation(estimate, same_side)
+                entry.update(rho=eff["rho"], upper=eff["upper"])
+                entry["evidence"] = (
+                    f"estimated rho {estimate.get('rho')} (n={estimate.get('n')}, 95% "
+                    f"[{estimate.get('ci_low')}, {estimate.get('ci_high')}])"
+                )
+                correlated = (
+                    None if eff["upper"] is None else eff["upper"] >= policy.correlation_threshold
+                )
+            else:
+                why = estimate.get("reason") if isinstance(estimate, Mapping) else None
+                entry["evidence"] = f"no usable estimate ({why or 'not provided'})"
+                correlated = None
+        if correlated is True:
+            known += item["risk"]
+            entry["membership"] = "correlated"
+        elif correlated is None:
+            unknown += item["risk"]
+            entry["membership"] = "unknown"
+        else:
+            entry["membership"] = "not_correlated"
+        members.append(entry)
+    currency_rows = [
+        {
+            "currency": currency,
+            "direction": direction,
+            "existing_risk": round(sums[currency], 4),
+            "limit": round(currency_limit, 4),
+            "headroom": round(currency_limit - sums[currency], 4),
+        }
+        for currency, direction in proposal_legs.items()
+    ]
+    currency_headroom = min((currency_limit - v for v in sums.values()), default=currency_limit)
+    group_headroom = group_limit - known
+    view = {
+        "reference_capital": round(reference, 2),
+        "limits": {
+            "max_open_positions": policy.max_open_positions,
+            "max_currency_risk_pct": policy.max_currency_risk * 100,
+            "max_correlated_risk_pct": policy.max_correlated_risk * 100,
+            "correlation_threshold": policy.correlation_threshold,
+        },
+        "currency": currency_rows,
+        "currency_headroom": round(currency_headroom, 4),
+        "correlated_group": {
+            "known_risk": round(known, 4),
+            "unknown_risk": round(unknown, 4),
+            "limit": round(group_limit, 4),
+            "headroom": round(group_headroom, 4),
+            "members": members,
+            "method": "conservative (upper) 95% bound of the direction-adjusted correlation "
+            f">= {policy.correlation_threshold:g}; same instrument and side = identity",
+        },
+        "proposed_risk": None,
+        "open_count_with_proposal": daily["positions"] + daily["pending_orders"] + 1,
+        "status": "evaluated",
+    }
+    r.data["exposure"] = view
+    if not proposal_legs:
+        r.check(
+            "exposure",
+            "currency_exposure",
+            "unverified",
+            f"the proposal's currency legs ({inputs.symbol}) cannot be classified",
+        )
+        return None
+    if currency_headroom <= 0:
+        worst = min(currency_rows, key=lambda row: row["headroom"])
+        r.check(
+            "exposure",
+            "currency_exposure",
+            "failed",
+            f"{worst['direction']} {worst['currency']} risk {worst['existing_risk']:.2f} already "
+            f"uses the {policy.max_currency_risk * 100:g}% currency limit {currency_limit:.2f}",
+        )
+    if group_headroom <= 0:
+        r.check(
+            "exposure",
+            "correlated_exposure",
+            "failed",
+            f"correlated risk {known:.2f} already uses the "
+            f"{policy.max_correlated_risk * 100:g}% correlated-group limit {group_limit:.2f}",
+        )
+    elif unknown > 0:
+        r.check(
+            "exposure",
+            "correlation_evidence",
+            "unverified",
+            f"correlation with {sum(1 for m in members if m['membership'] == 'unknown')} open "
+            f"item(s) ({unknown:.2f} risk) is not established: the correlated-risk limit "
+            "cannot be verified (missing evidence is never treated as uncorrelated)",
+            category="CORRELATION",
+        )
+    return {
+        "currency_headroom": currency_headroom,
+        "group_headroom": group_headroom,
+        "unknown": unknown,
+        "view": view,
+        "failed": currency_headroom <= 0 or group_headroom <= 0,
+    }
+
+
+def _exposure_limits(
+    r: _Result,
+    account: dict[str, Any],
+    exposure: dict[str, Any] | None,
+    sizing: dict[str, Any],
+) -> None:
+    """Record the currency and correlated limits for the sized proposal (after sizing; the
+    budget already capped the volume by both headrooms)."""
+    if exposure is None or exposure["failed"]:
+        return
+    currency = account["currency"]
+    if not sizing["verified"]:
+        detail = (
+            "the proposal's cost-inclusive risk is not established; the volume bound is capped "
+            "by the remaining headroom"
+        )
+        r.check("exposure", "currency_exposure", "unverified", detail, blocked_by="costs")
+        if not exposure["unknown"]:
+            r.check("exposure", "correlated_exposure", "unverified", detail, blocked_by="costs")
+        return
+    loss = sizing["estimated_loss_raw"]
+    exposure["view"]["proposed_risk"] = round(loss, 4)
+    for check_id, headroom, label in (
+        ("currency_exposure", exposure["currency_headroom"], "currency"),
+        ("correlated_exposure", exposure["group_headroom"], "correlated-group"),
+    ):
+        if check_id == "correlated_exposure" and exposure["unknown"]:
+            continue  # already unverified (correlation evidence)
+        if loss > headroom * (1 + 1e-9):
+            r.check(
+                "exposure",
+                check_id,
+                "failed",
+                f"proposed risk {loss:.2f} exceeds the {label} headroom {headroom:.2f} {currency}",
+            )
+        else:
+            r.check(
+                "exposure",
+                check_id,
+                "passed",
+                f"proposed risk {loss:.2f} <= {label} headroom {headroom:.2f} {currency}",
+            )
 
 
 def _realised(deals: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -1170,7 +1752,7 @@ def _construct(
             "target_direction" if wrong_side else "target_structure",
             "failed",
             f"structural take-profit level rejected ({target_check['reason']}): "
-            f"{target_check['detail']} (TC6 level revalidated by Phase 4)",
+            f"{target_check['detail']} ({_labels(setup)['target_short']} revalidated by Phase 4)",
         )
         return None
     level = target_check["target"]
@@ -1195,6 +1777,7 @@ def _construct(
         "pivot": pivot,
         "level": level,
         "atr": atr["value"],
+        "labels": _labels(setup),
     }
     trigger = bid if buy else ask  # stops and targets trigger on the closing side
     ok_stop = stop < trigger and risk_distance > 0 if buy else stop > trigger and risk_distance > 0
@@ -1208,7 +1791,7 @@ def _construct(
             "stop_direction",
             "failed",
             f"stop-loss {stop} is not {'below the bid' if buy else 'above the ask'} "
-            f"({trigger}); the swing no longer protects this entry",
+            f"({trigger}); the {trade['labels']['stop_noun']} no longer protects this entry",
         )
         return None
     if not ok_target:
@@ -1238,16 +1821,38 @@ def _construct(
         "levels",
         "passed",
         f"{r.data['direction']}: entry {entry}, SL {stop} ({role} {pivot['price']} - "
-        f"{inputs.policy.stop_buffer_atr:g} ATR), TP {target} (TC6 level), "
+        f"{inputs.policy.stop_buffer_atr:g} ATR), TP {target} ({trade['labels']['target_short']}), "
         f"gross reward:risk {rr:.2f}",
     )
     return trade
+
+
+_STRATEGY_LABELS = {  # K12: strategy-specific Phase 4 wording (presentation only)
+    "breakout_retest": ("retest extreme", "opposing level"),
+    "range_reversal": ("reaction extreme", "opposite range boundary"),
+    "liquidity_sweep_reversal": ("sweep extreme", "opposing level"),
+}
+
+
+def _labels(setup: Mapping[str, Any]) -> dict[str, str]:
+    """Wording for the stop and target bases. Trend continuation keeps its original text
+    ("<L_last|H_last> swing", "TC6 level"); strategies 2-4 name their own references."""
+    strategy = setup.get("strategy")
+    if isinstance(strategy, Mapping):
+        stop, target = _STRATEGY_LABELS.get(
+            str(setup.get("strategy_id") or strategy.get("strategy_id")),
+            ("structure reference", "strategy level"),
+        )
+        return {"stop_basis": stop, "stop_noun": stop, "target_short": target}
+    role = "L_last" if setup.get("direction") == "bullish" else "H_last"
+    return {"stop_basis": f"{role} swing", "stop_noun": "swing", "target_short": "TC6 level"}
 
 
 def _proposal_view(
     inputs: RiskInputs, trade: dict[str, Any], ins: dict[str, Any]
 ) -> dict[str, Any]:
     buy = trade["side"] == "buy"
+    labels = trade["labels"]
     point = ins["point"]
     seconds = _TIMEFRAME_SECONDS.get(inputs.timeframe)
     as_of = _parse(((inputs.analysis or {}).get("result") or {}).get("as_of_utc"))
@@ -1266,10 +1871,11 @@ def _proposal_view(
         "current_bid": ins["bid"],
         "current_ask": ins["ask"],
         "stop_loss": trade["stop_loss"],
-        "stop_loss_basis": f"{trade['pivot']['role']} swing {trade['pivot']['price']} "
+        "stop_loss_basis": f"{labels['stop_basis']} {trade['pivot']['price']} "
         f"{'-' if buy else '+'} {inputs.policy.stop_buffer_atr:g} x ATR14 ({trade['atr']:.6g})",
         "take_profit": trade["take_profit"],
-        "take_profit_basis": f"TC6 level {trade['level']['low']}-{trade['level']['high']} "
+        "take_profit_basis": f"{labels['target_short']} "
+        f"{trade['level']['low']}-{trade['level']['high']} "
         f"(strength {trade['level'].get('strength')}), near edge",
         "stop_loss_distance": round(trade["risk_distance"], 10),
         "stop_loss_distance_points": round(trade["risk_distance"] / point, 1),
@@ -1359,11 +1965,13 @@ def _size(
     daily: dict[str, Any],
     money: dict[str, Any],
     costs: dict[str, Any],
+    exposure: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Cost-inclusive sizing: the largest volume whose price loss *plus* applicable costs
     (commission, negative swap, slippage bound) fits min(0.5% of equity, remaining daily
-    allowance), rounded down. Without established costs there is no actionable volume: only a
-    labelled, price-risk-only illustrative figure, and the 0.5% limit is not claimed."""
+    allowance, currency headroom, correlated-group headroom), rounded down. Without
+    established costs there is no actionable volume: only a labelled, price-risk-only
+    illustrative figure, and the 0.5% limit is not claimed."""
     policy, currency = inputs.policy, account["currency"]
     price_loss, price_reward = money["price_loss"], money["price_reward"]
     cost = costs["cost_per_lot"] if costs["established"] else None
@@ -1376,6 +1984,14 @@ def _size(
         remaining = daily["_limit"] - daily["_used"]
         if remaining < budget:
             budget, budget_basis = max(0.0, remaining), "remaining daily allowance"
+    basis_category = "RISK_LIMIT"
+    if exposure is not None and not exposure["failed"]:
+        for headroom, label, category in (
+            (exposure["currency_headroom"], "remaining currency-exposure headroom", "EXPOSURE"),
+            (exposure["group_headroom"], "remaining correlated-group headroom", "CORRELATION"),
+        ):
+            if headroom < budget:
+                budget, budget_basis, basis_category = max(0.0, headroom), label, category
     basis = total_per_lot if total_per_lot is not None else price_loss
     theoretical = budget / basis
     volume = floor_volume(theoretical, ins["volume_min"], ins["volume_step"])
@@ -1451,6 +2067,8 @@ def _size(
             estimated_loss_percent_of_equity=round(total / equity * 100, 4),
         )
     r.data["sizing"] = sizing
+    if exposure is not None and exposure["failed"]:
+        return None  # an exposure limit is already exhausted (rejected in the exposure area)
     if budget <= 0:
         r.check("daily_risk", "allowance", "failed", "daily risk allowance is exhausted")
         return None
@@ -1460,9 +2078,11 @@ def _size(
             "per_trade_risk",
             "volume_minimum",
             "failed",
-            f"the risk budget {budget:.2f} {currency} allows {theoretical:.4f} lots"
+            f"the risk budget {budget:.2f} {currency} ({budget_basis}) allows "
+            f"{theoretical:.4f} lots"
             + (" including costs" if verified else " (price risk alone)")
             + f", below the broker minimum {ins['volume_min']} (not rounded up)",
+            category=basis_category,
         )
         return None
     if capped:
@@ -1472,14 +2092,15 @@ def _size(
             "0.5% per-trade limit not verified: transaction costs not established "
             f"({'; '.join(costs['problems'])}); no actionable volume"
         )
-        r.check("per_trade_risk", "limit", "unverified", reason)
+        r.check("per_trade_risk", "limit", "unverified", reason, blocked_by="costs")
         r.check(
             "daily_risk",
             "limit",
             "unverified",
             "the proposal's daily-risk impact is not verified (transaction costs not established)",
+            blocked_by="costs",
         )
-        return {**sizing, "verified": False}
+        return {**sizing, "verified": False, "budget_raw": budget}
     estimated_loss = volume * total_per_lot
     if estimated_loss > budget * (1 + 1e-9) or estimated_loss > per_trade_limit * (1 + 1e-9):
         r.check(
@@ -1570,6 +2191,8 @@ def _cost_components(
             "currency": currency,
             "source": evidence["record"]["source_reference"],
             "evidence": evidence,
+            "reason_code": None,
+            "cause": None,
             "treatment": "verified evidence converted to USC per lot round trip: added to the "
             "loss, deducted from the reward and included in position sizing",
         }
@@ -1581,6 +2204,8 @@ def _cost_components(
             "currency": currency,
             "source": None,
             "evidence": evidence,
+            "reason_code": f"COST_COMMISSION_{evidence['status']}",
+            "cause": "cost_evidence",
             "treatment": "no current verified commission evidence: the MT5 symbol "
             "specification has no rate, and historical zero-commission deals are evidence "
             "about past trades, not a rate",
@@ -1605,6 +2230,8 @@ def _cost_components(
             "per_lot": None,
             "source": None,
             "evidence": slip,
+            "reason_code": f"COST_SLIPPAGE_{slip['status']}",
+            "cause": "cost_evidence",
             "treatment": "unmodelled: no current verified estimate or bound is available, "
             "and it is not treated as zero -- the net 1:2 requirement and the 0.5% limit "
             "cannot be established",
@@ -1617,6 +2244,8 @@ def _cost_components(
             "per_lot": round(2 * bound * point_value, 6),
             "source": slip["record"]["source_reference"],
             "evidence": slip,
+            "reason_code": None,
+            "cause": None,
             "treatment": "verified bound applied adversely to the entry and the exit",
         }
     established = not problems
@@ -1626,6 +2255,14 @@ def _cost_components(
         "slippage": slippage["per_lot"],
     }
     cost = sum(components.values()) if established else None
+    # Phase 7: every cost is >= 0, so the sum of the *established* components is a lower bound
+    # of the total (a missing component is never zero -- it only cannot raise the bound).
+    lower_bound = math.fsum(v for v in components.values() if v is not None)
+    codes = [
+        code
+        for code in (commission["reason_code"], swap.get("reason_code"), slippage["reason_code"])
+        if code
+    ]
     view = {
         "status": "established" if established else "unverified",
         "terms": {
@@ -1634,8 +2271,11 @@ def _cost_components(
             "max_age_days": COST_TERMS_MAX_AGE.days,
             "holding": swap.get("holding"),
             "live_broker_terms_fingerprint": live_terms,
+            "source": dict(inputs.cost_source) if inputs.cost_source else None,
         },
         "per_lot_total": round(cost, 6) if cost is not None else None,
+        "per_lot_lower_bound": round(lower_bound, 6),
+        "reason_codes": codes,
         "spread": {
             "points": spread_points,
             "per_lot": round(spread_per_lot, 4) if spread_per_lot is not None else None,
@@ -1661,7 +2301,9 @@ def _cost_components(
         "established": established,
         "problems": problems,
         "cost_per_lot": cost,
+        "lower_bound_per_lot": lower_bound,
         "components": components,
+        "codes": codes,
         "view": view,
     }
 
@@ -1683,7 +2325,68 @@ def _net_gate(
         "assumptions": costs["view"]["assumptions"],
     }
     r.data["net_reward_risk"] = net
+    price_reward, price_loss = money["price_reward"], money["price_loss"]
+    lower = costs["lower_bound_per_lot"]
+    bound_risk = price_loss + lower
+    bound = (price_reward - lower) / bound_risk if bound_risk > 0 else None
+    cost_for_impact = costs["cost_per_lot"] if costs["established"] else lower
+    r.data["cost_impact"] = {
+        "basis": "per 1.0 lot, account currency",
+        "established": costs["established"],
+        "gross_reward_risk": round(trade["gross_reward_risk"], 3),
+        "price_reward_per_lot": round(price_reward, 6),
+        "price_risk_per_lot": round(price_loss, 6),
+        "cost_per_lot": round(costs["cost_per_lot"], 6) if costs["established"] else None,
+        "cost_per_lot_lower_bound": round(lower, 6),
+        "net_reward_risk": None,
+        "net_reward_risk_upper_bound": round(bound, 3) if bound is not None else None,
+        "cost_share_of_risk_pct": round(cost_for_impact / price_loss * 100, 3)
+        if price_loss > 0
+        else None,
+        "reward_reduction_pct": round(cost_for_impact / price_reward * 100, 3)
+        if price_reward > 0
+        else None,
+        "share_is_lower_bound": not costs["established"],
+        "components": {
+            "spread": {
+                "status": "included_in_prices",
+                "per_lot": costs["view"]["spread"]["per_lot"],
+            },
+            "commission": {
+                "status": costs["view"]["commission"]["status"],
+                "per_lot": costs["components"]["commission"],
+                "reason_code": costs["view"]["commission"]["reason_code"],
+                "cause": costs["view"]["commission"]["cause"],
+            },
+            "swap": {
+                "status": costs["view"]["swap"]["status"],
+                "per_lot": costs["components"]["swap"],
+                "reason_code": costs["view"]["swap"].get("reason_code"),
+                "cause": costs["view"]["swap"].get("cause"),
+            },
+            "slippage": {
+                "status": costs["view"]["slippage"]["status"],
+                "per_lot": costs["components"]["slippage"],
+                "reason_code": costs["view"]["slippage"]["reason_code"],
+                "cause": costs["view"]["slippage"]["cause"],
+            },
+        },
+        "reason_codes": costs["codes"],
+    }
     if not costs["established"]:
+        upper = round(bound, 3) if bound is not None else None
+        if bound is None or bound < policy.min_reward_risk - 1e-12:
+            # Costs are >= 0: the missing ones can only lower the ratio further, so a breach on
+            # the established costs alone is certain (not dependent on the missing evidence).
+            r.check(
+                "costs",
+                "net_reward_risk_bound",
+                "failed",
+                f"net reward:risk is at most {upper} on the established costs "
+                f"alone ({lower:.4f} per lot), below the minimum {policy.min_reward_risk:g}; "
+                "the missing costs can only lower it",
+            )
+            return
         r.check(
             "costs",
             "net_reward_risk",
@@ -1702,6 +2405,7 @@ def _net_gate(
         net_reward_per_lot=round(net_reward, 6),
         net_risk_per_lot=round(net_risk, 6),
     )
+    r.data["cost_impact"]["net_reward_risk"] = net["value"]
     if value is None or value < policy.min_reward_risk - 1e-12:
         r.check(
             "costs",
@@ -1709,6 +2413,7 @@ def _net_gate(
             "failed",
             f"estimated net reward:risk {net['value']} is below the minimum "
             f"{policy.min_reward_risk:g} after commission, swap and slippage bound",
+            category="COST_LIMIT",
         )
         return
     r.check(
@@ -1740,11 +2445,15 @@ def _swap_cost(inputs: RiskInputs, ins: dict[str, Any], buy: bool) -> dict[str, 
         "cost_per_lot": None,
     }
 
-    def unverified(reason: str) -> dict[str, Any]:
+    def unverified(reason: str, code: str, cause: str) -> dict[str, Any]:
+        # ``cause`` separates missing broker data (U2: rate, mode, triple day) from a missing
+        # approved holding assumption (U3: cost evidence) and a calculation that cannot be done
         return {
             **base,
             "status": "unverified",
             "reason": reason,
+            "reason_code": code,
+            "cause": cause,
             "summary": f"unverified ({reason})",
         }
 
@@ -1757,13 +2466,19 @@ def _swap_cost(inputs: RiskInputs, ins: dict[str, Any], buy: bool) -> dict[str, 
             "summary": "disabled for this symbol (0)",
         }
     if not _finite(rate):
-        return unverified("swap rate for this direction not verified")
+        return unverified(
+            "swap rate for this direction not verified", "COST_SWAP_RATE_UNVERIFIED", "broker_data"
+        )
     if mode == "points":
         per_rollover = rate * ins["point"] / ins["tick_size"] * ins["tick_value_loss"]
     elif mode == "deposit_currency":
         per_rollover = rate
     else:
-        return unverified(f"swap mode {mode!r} cannot be converted to the account currency")
+        return unverified(
+            f"swap mode {mode!r} cannot be converted to the account currency",
+            "COST_SWAP_MODE_UNCONVERTIBLE",
+            "broker_data",
+        )
     base["per_rollover_per_lot"] = round(per_rollover, 6)
     if per_rollover >= 0:
         # A swap credit is never counted in the trade's favour (conservative).
@@ -1776,21 +2491,35 @@ def _swap_cost(inputs: RiskInputs, ins: dict[str, Any], buy: bool) -> dict[str, 
             "(not counted in favour)",
         }
     if not holding["usable"]:
-        return unverified(f"holding period not approved: {holding['reason']}")
+        return unverified(
+            f"holding period not approved: {holding['reason']}",
+            "COST_SWAP_HOLDING_NOT_APPROVED",
+            "cost_evidence",
+        )
     if triple not in WEEKDAYS[:5]:
-        return unverified("triple-swap day not verified")
+        return unverified(
+            "triple-swap day not verified", "COST_SWAP_TRIPLE_DAY_UNVERIFIED", "broker_data"
+        )
     # H-2: the proposal may be entered until it expires (next candle close) and then held up
     # to max_hours, so every rollover from now to expiry + max_hours is counted.
     as_of = _parse(((inputs.analysis or {}).get("result") or {}).get("as_of_utc"))
     seconds = _TIMEFRAME_SECONDS.get(inputs.timeframe)
     if as_of is None or seconds is None:
-        return unverified("entry validity (candle as-of time) not established")
+        return unverified(
+            "entry validity (candle as-of time) not established",
+            "COST_SWAP_ENTRY_VALIDITY_UNKNOWN",
+            "calculation",
+        )
     entry_valid_until = as_of + timedelta(seconds=seconds)
     try:
         start, end = holding_window(inputs.evaluated_at, entry_valid_until, holding["max_hours"])
         schedule = rollover_charges(start, end, WEEKDAYS.index(triple))
     except ValueError as exc:
-        return unverified(f"rollover schedule not established ({exc})")
+        return unverified(
+            f"rollover schedule not established ({exc})",
+            "COST_SWAP_SCHEDULE_UNKNOWN",
+            "calculation",
+        )
     base["entry_valid_until_utc"] = _iso(entry_valid_until)
     units = schedule["units"]
     cost = -per_rollover * units
@@ -1889,10 +2618,13 @@ def finalise(
     policy: RiskPolicy = ctx["policy"]
     account, ins, trade, sizing = ctx["account"], ctx["instrument"], ctx["trade"], ctx["sizing"]
     currency = account["currency"]
-    if calculations is None or len(calculations) != 3:
+    if calculations is None or len(calculations) != len(plan["calc_requests"]):
         reason = f"MT5 calculators unavailable ({calc_error or 'no answer'})"
         r.check("per_trade_risk", "mt5_profit_calculator", "unverified", reason)
         r.check("margin", "mt5_margin_calculator", "unverified", reason)
+        return _clean(r.done())
+    if plan.get("mode") == "bounds":
+        _finalise_bounds(r, account, ins, trade, sizing, ctx["bounds"], calculations, policy)
         return _clean(r.done())
     profit_sl, profit_tp, margin = calculations
     volume = sizing["volume"]
@@ -1924,6 +2656,148 @@ def finalise(
             _final_budget(r, account, ctx, calc_loss)
     _margin(r, account, ins, trade, volume, margin, policy)
     return _clean(r.done())
+
+
+def _scratch() -> _Result:
+    """A detached result holding only the margin area (bounds-mode margin evaluations)."""
+    scratch = _Result.__new__(_Result)
+    scratch.rejections, scratch.unverified, scratch.warnings = [], [], []
+    scratch.data = {
+        "validations": {"margin": {"status": "not_evaluated", "checks": []}},
+        "blocked_checks": [],
+        "margin": None,
+    }
+    return scratch
+
+
+def _finalise_bounds(
+    r: _Result,
+    account: dict[str, Any],
+    ins: dict[str, Any],
+    trade: dict[str, Any],
+    sizing: dict[str, Any],
+    bounds: Mapping[str, float],
+    calculations: Sequence[Mapping[str, Any]],
+    policy: RiskPolicy,
+) -> None:
+    """Phase 7 bounds mode (costs not established): the cost-independent checks.
+
+    - MT5 profit calculator at the broker minimum volume vs the tick-value method (a
+      disagreement is an independent UNVERIFIED: the money at risk is not established);
+    - margin at the minimum volume: a free-margin or margin-level failure there holds at every
+      volume (rejection); margin at the price-risk-only maximum volume (an upper bound of any
+      cost-inclusive volume): a pass there holds at every volume (passed); otherwise the margin
+      result depends on the cost-inclusive volume (blocked by costs).
+    The final-budget and final daily checks need the cost-inclusive loss: blocked by costs."""
+    currency = account["currency"]
+    low, high = bounds["low"], bounds["high"]
+    profit_sl, profit_tp, margin_low, margin_high = calculations
+    expected_loss = low * sizing["loss_per_lot"]["tick_value_method"]
+    expected_reward = low * sizing["reward_per_lot"]["tick_value_method"]
+    if "value" not in profit_sl or "value" not in profit_tp:
+        r.check(
+            "per_trade_risk", "mt5_profit_calculator", "unverified", "MT5 profit calculator failed"
+        )
+    else:
+        calc_loss, calc_reward = -profit_sl["value"], profit_tp["value"]
+        slack = _calculator_slack(account)
+        agree = _close(calc_loss, expected_loss, policy.calc_tolerance, slack) and _close(
+            calc_reward, expected_reward, policy.calc_tolerance, slack
+        )
+        r.data["sizing"]["mt5_calculator"] = {
+            "volume": low,
+            "basis": "broker minimum volume (costs not established: bounds check)",
+            "loss_at_stop": round(calc_loss, 4),
+            "reward_at_target": round(calc_reward, 4),
+        }
+        r.check(
+            "per_trade_risk",
+            "mt5_profit_calculator",
+            "passed" if agree else "unverified",
+            f"at the minimum volume {low}: MT5 calculator loss {calc_loss:.2f} / reward "
+            f"{calc_reward:.2f} vs tick-value {expected_loss:.2f} / {expected_reward:.2f} "
+            f"{currency}",
+        )
+    r.check(
+        "per_trade_risk",
+        "final_budget",
+        "unverified",
+        "final cost-inclusive loss not computable (transaction costs not established)",
+        blocked_by="costs",
+    )
+    floor = _scratch()  # the minimum-volume margin evaluation
+    _margin(floor, account, ins, trade, low, margin_low, policy)
+    low_view = floor.data["margin"]
+    failed = [c for c in floor.data["validations"]["margin"]["checks"] if c["outcome"] == "failed"]
+    unverified = [
+        c for c in floor.data["validations"]["margin"]["checks"] if c["outcome"] == "unverified"
+    ]
+    view = {
+        "mode": "bounds",
+        "basis": "costs not established: margin evaluated at the broker minimum volume and at "
+        "the price-risk-only maximum volume (costs can only lower the volume)",
+        "at_minimum_volume": {"volume": low, **(low_view or {})},
+        "at_maximum_volume": None,
+    }
+    if failed or unverified:
+        for c in floor.data["validations"]["margin"]["checks"]:
+            if c["outcome"] == "passed":
+                continue
+            r.check(
+                "margin",
+                c["id"],
+                c["outcome"],
+                f"at the minimum volume {low}: {c['detail']}"
+                + (" -- fails at every possible volume" if c["outcome"] == "failed" else ""),
+            )
+        r.data["margin"] = view
+        return
+    ceiling = _scratch()
+    _margin(ceiling, account, ins, trade, high, margin_high, policy)
+    view["at_maximum_volume"] = {"volume": high, **(ceiling.data["margin"] or {})}
+    r.data["margin"] = view
+    if ceiling.data["validations"]["margin"]["status"] == "passed":
+        r.check(
+            "margin",
+            "margin_reconciliation",
+            "passed",
+            "MT5 margin calculator agrees with the formula at both volume bounds",
+        )
+        r.check(
+            "margin",
+            "free_margin",
+            "passed",
+            f"free margin and margin level pass at the maximum possible volume {high} "
+            f"(free margin after {view['at_maximum_volume'].get('free_margin_after')} "
+            f"{currency}): they pass at any cost-inclusive volume",
+        )
+        return
+    ceiling_checks = ceiling.data["validations"]["margin"]["checks"]
+    calc_problems = [
+        c
+        for c in ceiling_checks
+        if c["outcome"] != "passed"
+        and c["id"] in ("mt5_margin_calculator", "margin_reconciliation")
+    ]
+    if calc_problems:
+        # review L3: a calculator failure at the maximum volume is an independent calculation
+        # problem, never presented as a check that merely depends on costs
+        for c in calc_problems:
+            r.check(
+                "margin",
+                c["id"],
+                "unverified",
+                f"at the price-risk-only maximum volume {high}: {c['detail']}",
+            )
+        return
+    r.check(
+        "margin",
+        "free_margin",
+        "unverified",
+        f"margin passes at the minimum volume {low} but not at the price-risk-only maximum "
+        f"{high}: the result depends on the cost-inclusive volume",
+        blocked_by="costs",
+    )
 
 
 def _final_budget(
@@ -2012,6 +2886,12 @@ def _margin(
         "free_margin_before": account["margin_free"],
         "free_margin_after": None,
         "margin_level_after_percent": None,
+        # Phase 7: the account baseline (for simultaneous allocation across proposals)
+        "margin_used_before": account["margin"],
+        "equity": account["equity"],
+        "margin_call_percent": account.get("margin_so_call")
+        if account.get("margin_so_mode") == "percent"
+        else None,
     }
     r.data["margin"] = view
     if "value" not in margin:
@@ -2070,6 +2950,47 @@ def _margin(
         f"free margin after {free_after:.2f} {account['currency']}"
         + (f"; margin level {level_after:.0f}%" if level_after is not None else ""),
     )
+
+
+# ====================================================================== stage 3
+ALLOCATION_OUTCOMES = ("allocated", "rejected", "unverified")
+
+
+def apply_allocation(result: Mapping[str, Any], verdict: Mapping[str, Any]) -> dict[str, Any]:
+    """Phase 7 stage 3: apply a simultaneous-allocation verdict (``johanna.risk_allocation``)
+    to a finished result. **Lower-only**: an allocation can turn an approval into REJECTED or
+    UNVERIFIED, never raise any status. Returns a new result (the input is not modified)."""
+    outcome = verdict.get("outcome")
+    if outcome not in ALLOCATION_OUTCOMES:
+        raise ValueError(f"unknown allocation outcome {outcome!r}")
+    out: dict[str, Any] = json.loads(json.dumps(result))
+    detail = str(verdict.get("reason") or outcome)
+    check_id = str(verdict.get("check") or "simultaneous_allocation")
+    category = verdict.get("category") or "ALLOCATION"
+    if category not in CATEGORIES:
+        raise ValueError(f"unknown category {category!r}")
+    entry_outcome = {"allocated": "passed", "rejected": "failed", "unverified": "unverified"}[
+        outcome
+    ]
+    out["validations"]["allocation"] = {
+        "status": entry_outcome,
+        "checks": [
+            {"id": check_id, "outcome": entry_outcome, "detail": detail, "category": category}
+        ],
+    }
+    reason = {"area": "allocation", "id": check_id, "reason": detail, "category": category}
+    if outcome == "rejected":
+        out["rejection_reasons"].append(reason)
+    elif outcome == "unverified":
+        out["unverified"].append(reason)
+    out["allocation"] = {k: v for k, v in verdict.items() if k != "reason"} | {"reason": detail}
+    before = out.get("status")
+    if out["rejection_reasons"]:
+        out["status"] = REJECTED
+    elif out["unverified"] and before == APPROVED:
+        out["status"] = UNVERIFIED
+    out["categories"] = categories_of(out)
+    return out
 
 
 def _clean(data: dict[str, Any]) -> dict[str, Any]:

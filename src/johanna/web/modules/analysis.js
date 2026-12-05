@@ -1,7 +1,8 @@
 import { hooks } from "./hooks.js";
-import { strategiesMarkup } from "./strategies.js";
+import { ensureTimeframePolicy, strategiesMarkup } from "./strategies.js";
+import { combinedDecisionMarkup } from "./decision_cycle.js";
 import { ANALYSIS_EXPIRE_MS, ANALYSIS_TIMEFRAMES, POLL, state } from "./state.js";
-import { emptyState, esc, prefs, setInner, stamp, stampSeconds } from "./format.js";
+import { emptyState, esc, pageHeading, prefs, setInner, stamp, stampSeconds } from "./format.js";
 import { fetchJson, malformed } from "./api.js";
 import { chartData, chartKey } from "./chart.js";
 
@@ -10,7 +11,7 @@ import { chartData, chartKey } from "./chart.js";
 // result (authoritative), its T4 window diagnostics (window_validation, a verbatim projection
 // of the T4 object that evaluation used), the snapshot summary and transport metadata.
 // Nothing is calculated, inferred or re-classified here, and none of this touches the chart.
-export const ANALYSIS_PAGES = new Set(["overview", "charts"]);
+export const ANALYSIS_PAGES = new Set(["overview", "charts", "strategies"]);
 export const ANALYSIS_STATE_LABELS = {
   unsupported: "Unsupported", loading: "Loading", current: "Current", outdated: "Outdated",
   provisional: "Provisional", unavailable: "Unavailable", error: "Error",
@@ -294,6 +295,24 @@ export function timingMarkup(envelope) {
     ${kv("Received by this browser", '<span class="analysis-age">—</span>')}`;
 }
 
+// H4 context for an M15 analysis (envelope.htf_context): shown as context only. The backend
+// marks it used_by_decisions: false; it never changes the decision, strategies or proposals.
+export function htfContextMarkup(htf) {
+  if (!htf) return "";
+  const head = `<p class="analysis-muted">Context only: ${esc(htf.timeframe)} is shown beside this ${esc(htf.base_timeframe)} analysis and is not used by the decision, the strategies or risk proposals.</p>`;
+  if (htf.status !== "available") {
+    const reasons = (htf.reasons ?? []).map((code) => `${esc(codeLabel(code))} <code>${esc(code)}</code>`);
+    return `<section class="analysis-section" data-htf-context="unavailable"><h3>${esc(htf.timeframe)} context</h3>${head}<p><strong>${esc(htf.timeframe)} context unavailable.</strong> No direction is assumed.</p>${analysisList(reasons)}</section>`;
+  }
+  const s = htf.states ?? {};
+  return `<section class="analysis-section" data-htf-context="available"><h3>${esc(htf.timeframe)} context</h3>${head}
+    ${kv("Market condition", esc(humanize(s.trend_regime)))}
+    ${kv("Directional bias", esc(humanize(s.directional_bias)))}
+    ${kv("Swing structure", esc(humanize(s.swing_structure)))}
+    ${kv("Covers candles up to", esc(htf.as_of_utc ? stampSeconds(htf.as_of_utc) : "—"))}
+    ${kv("Aligned to", esc(htf.decision_time ? stampSeconds(htf.decision_time) : "—"))}</section>`;
+}
+
 export function analysisFullMarkup() {
   const status = analysisStatus();
   if (status.state === "unsupported") return `<div class="analysis-head">${analysisStateBadge(status)}</div>${emptyState("Analysis not available for this timeframe", `Market analysis covers ${ANALYSIS_TIMEFRAMES.join(", ")}. No analysis is requested for ${prefs().selected_chart_timeframe}.`)}`;
@@ -315,6 +334,7 @@ export function analysisFullMarkup() {
       <section class="analysis-section"><h3>Window validation (T4)</h3>${validationMarkup(envelope.window_validation)}</section>
     </div>
     <section class="analysis-section"><h3>Market conditions</h3>${conditionRows(result.market_condition)}</section>
+    ${htfContextMarkup(envelope.htf_context)}
     <section class="analysis-section"><h3>Trend-continuation setup</h3>${setupMarkup(result.opportunity, decision)}</section>
     ${strategiesMarkup(envelope)}
     <details class="analysis-details"><summary>Technical details</summary>
@@ -329,8 +349,11 @@ export function analysisFullMarkup() {
 
 // Updates only the analysis containers (setInner skips unchanged markup); never the chart.
 export function renderAnalysis() {
+  const strategies = document.querySelector("#strategies-body");
+  if (strategies) setInner(strategies, strategiesBody());
   const compact = document.querySelector("#analysis-compact-body");
   if (compact) setInner(compact, analysisCompactMarkup());
+  hooks.renderOverviewCards?.();
   const full = document.querySelector("#analysis-full-body");
   if (full) setInner(full, analysisFullMarkup());
   renderAnalysisAge();
@@ -365,6 +388,7 @@ export async function refreshAnalysis(poller) {
   if (state.analysisKey !== key && state.analysis) { state.analysis = null; state.analysisKey = null; }
   state.analysisInFlight = true;
   renderAnalysis();
+  ensureTimeframePolicy().then((changed) => { if (changed) renderAnalysis(); });
   const query = new URLSearchParams({ symbol, timeframe });
   const result = await fetchJson(`/api/market/analysis?${query}`, poller, POLL.analysisTimeoutMs);
   if (seq === state.analysisSeq) state.analysisInFlight = false;
@@ -390,4 +414,29 @@ export function syncAnalysisPolling() {
   if (!hooks.livePolling.started) return;
   if (!analysisActive()) poller.suspend();
   else if (!poller.inFlight && poller.timer === null) poller.now();
+}
+
+// ---------------------------------------------------------------- Strategies workspace (redesign)
+// The four strategies for the selected instrument and analysed timeframe, from the same
+// /api/market/analysis evaluation the Chart page uses (polled only while this page is open).
+export function strategiesWorkspace() {
+  const pairs = prefs().currency_pair_watchlist ?? [];
+  const tf = prefs().selected_chart_timeframe;
+  const tfs = ANALYSIS_TIMEFRAMES.includes(tf) ? ANALYSIS_TIMEFRAMES : [tf, ...ANALYSIS_TIMEFRAMES];
+  const controls = `<label class="sr-only" for="pair-select">Instrument</label><select class="select" id="pair-select" ${pairs.length ? "" : "disabled"}>${pairs.map((p) => `<option value="${esc(p)}" ${p === prefs().selected_currency_pair ? "selected" : ""}>${esc(p)}</option>`).join("") || "<option>No pair in watchlist</option>"}</select>
+    <label class="sr-only" for="timeframe-select">Analysis timeframe</label><select class="select" id="timeframe-select">${tfs.map((t) => `<option value="${esc(t)}" ${t === tf ? "selected" : ""}>${esc(t)}${ANALYSIS_TIMEFRAMES.includes(t) ? "" : " (not analysed)"}</option>`).join("")}</select>`;
+  return `${pageHeading("Strategies", "Each strategy evaluated independently on the same validated market", controls)}<div id="strategies-body">${strategiesBody()}</div>${combinedDecisionMarkup()}`;
+}
+
+function strategiesBody() {
+  const status = analysisStatus();
+  const head = (extra = "") => `<div class="analysis-head">${analysisStateBadge(status)}${extra}<span class="analysis-target">${esc(prefs().selected_currency_pair)} · ${esc(prefs().selected_chart_timeframe)}</span> <span class="freshness">Received <span class="analysis-age">—</span></span></div>`;
+  if (status.state === "unsupported") return `${head()}${emptyState("Not analysed", `Strategies are evaluated on ${ANALYSIS_TIMEFRAMES.join(", ")} only. Choose one of those timeframes.`)}`;
+  if (status.state === "loading") return `${head()}${emptyState("Loading strategies", "Requesting a new backend evaluation…")}`;
+  if (status.state === "error") return `${head()}${emptyState("Strategies unavailable", `${status.error.reason}: ${status.error.message}`, "error-state")}`;
+  const envelope = status.envelope;
+  return `${head(outcomeBadge(envelope.result.decision))}
+    <div class="strategy-page" id="strategies-page">${strategiesMarkup(envelope, { drawer: true })}</div>
+    <section class="panel" id="strategies-performance"><div class="panel-head"><span class="panel-title">Strategy performance</span><span class="panel-meta">EVIDENCE</span></div>
+      <div class="inactive-copy">No per-strategy results are recorded yet: the shadow research funnel counts evaluations and intents, and manual trade records are not attributed to strategies. Nothing is estimated here. <button class="text-link" type="button" data-page="analytics">Open Performance</button></div></section>`;
 }

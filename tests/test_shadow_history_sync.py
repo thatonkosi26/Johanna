@@ -23,7 +23,7 @@ from test_window_validation import snapshot
 from johanna import shadow_evaluation as se
 from johanna.adapters.mt5 import ServerClock
 from johanna.decision_journal import DecisionJournal
-from johanna.live_market import BACKGROUND_DEFERRED, MarketUnavailable
+from johanna.live_market import BACKGROUND_DEFERRED, MarketUnavailable, in_background
 from johanna.market_analysis import MarketAnalysisService
 from johanna.shadow_evaluation import (
     DATA_RETRY,
@@ -159,26 +159,62 @@ def test_retry_eligibility_is_exclusive() -> None:
 
 
 # ====================================================================== scheduler harness
-class Broker:
-    """Scripted MT5 history: each read returns the next history (the last one repeats) as a
-    new T2 snapshot read just now, or raises the scripted MarketUnavailable."""
+PEERS = ("GBPUSD", "USDJPY")  # the other pairs of the peer universe (EURUSD is evaluated)
 
-    def __init__(self, clock, script) -> None:
+
+class Broker:
+    """Scripted MT5 history: each read of the evaluated symbol (EURUSD) returns the next history
+    (the last one repeats) as a new T2 snapshot read just now, or raises the scripted
+    MarketUnavailable. ``reads`` are the evaluated symbol's reads only.
+
+    Phase 2 Day 4: a read of another pair is a peer read. It is recorded in ``peer_reads`` as
+    ``(symbol, time, in_background)`` and served from that pair's own script in ``peers``
+    (default: the complete history, i.e. only the evaluated symbol's history is incomplete),
+    as a snapshot identified as that pair. ``on_peer_read`` runs before each peer read (e.g. to
+    model a slow read by advancing the clock)."""
+
+    def __init__(self, clock, script, peers=None, on_peer_read=None) -> None:
         self.clock, self.script, self.reads = clock, list(script), []
+        self.peers = {p: list(s) for p, s in (peers or {p: [COMPLETE] for p in PEERS}).items()}
+        self.peer_reads: list[tuple[str, object, bool]] = []
+        self.on_peer_read = on_peer_read
+
+    def _snap(self, history, now, **identity):
+        return snapshot(
+            history,
+            tick_time=now - timedelta(seconds=1),
+            read_at=now - timedelta(seconds=0.5),  # bars read 0.2 s later
+            **identity,
+        )
 
     def snapshot(self, symbol, timeframe, count):
+        if symbol != "EURUSD":
+            return self._peer_snapshot(symbol)
         now = self.clock["now"]
         step = self.script[min(len(self.reads), len(self.script) - 1)]
         self.reads.append(now)
         if isinstance(step, Exception):
             raise step
-        snap = snapshot(
-            step,
-            tick_time=now - timedelta(seconds=1),
-            read_at=now - timedelta(seconds=0.5),  # bars read 0.2 s later
-        )
+        snap = self._snap(step, now)
         snap["snapshot_id"] = f"read-{len(self.reads)}"
         return snap
+
+    def _peer_snapshot(self, symbol):
+        if self.on_peer_read is not None:
+            self.on_peer_read(symbol)
+        now = self.clock["now"]
+        script = self.peers[symbol]
+        done = sum(1 for s, _, _ in self.peer_reads if s == symbol)
+        self.peer_reads.append((symbol, now, in_background()))
+        step = script[min(done, len(script) - 1)]
+        if isinstance(step, Exception):
+            raise step
+        snap = self._snap(step, now, symbol=symbol, broker_symbol=f"{symbol}c")
+        snap["snapshot_id"] = f"peer-{symbol}-{done + 1}"
+        return snap
+
+    def peers_read_at(self):
+        return [(s, t) for s, t, _ in self.peer_reads]
 
 
 class KeyedRisk:
@@ -186,11 +222,11 @@ class KeyedRisk:
         return propose(env=env, symbol=symbol, timeframe=timeframe, costs=PRODUCTION_COSTS)
 
 
-def scheduler(tmp_path, monkeypatch, script):
+def scheduler(tmp_path, monkeypatch, script, *, peers=None, on_peer_read=None):
     monkeypatch.setattr(se, "PAIRS", {"EURUSD": "EURUSDc"})
     monkeypatch.setattr(se, "TIMEFRAMES", ("H1",))
     clock = {"now": CLOSE - timedelta(minutes=1)}
-    broker = Broker(clock, script)
+    broker = Broker(clock, script, peers, on_peer_read)
     analysis = MarketAnalysisService(broker, clock=lambda: clock["now"])
     store = started(tmp_path, clock=lambda: clock["now"])
     service_ = ShadowEvaluationService(
@@ -262,6 +298,7 @@ def test_gap_then_complete_read_passes_t4_in_the_same_evaluation(tmp_path, monke
     )
     assert (cycle["t6_outcome"], cycle["t6_rule"]) == ("TRADE_CANDIDATE", "R7")
     assert len(broker.reads) == 2
+    assert broker.peer_reads == []  # a retried attempt reads no peer (Phase 2 Day 4)
     (t4,) = gates_named(cycle, "T4.window_validation")
     assert (t4["result"], t4["reason_code"]) == ("PASS", "accepted")
     slots = gates_named(cycle, HISTORY_SLOTS_GATE)
@@ -290,6 +327,8 @@ def test_persistent_gap_ends_as_the_normal_fail_closed_rejection(tmp_path, monke
         attempts,
     )
     assert all(read < CLOSE + DEADLINES["H1"] for read in broker.reads)  # never past the deadline
+    # Phase 2 Day 4: each peer read exactly once, on the final attempt only, as background reads
+    assert broker.peer_reads == [(p, broker.reads[-1], True) for p in PEERS]
     assert (cycle["data_quality"], cycle["t6_outcome"], cycle["t6_rule"]) == (
         "rejected",
         "NO_TRADE",
@@ -298,6 +337,8 @@ def test_persistent_gap_ends_as_the_normal_fail_closed_rejection(tmp_path, monke
     assert cycle["risk_status"] is None and cycle["decision_id"] is not None
     (t4,) = gates_named(cycle, "T4.window_validation")
     assert (t4["result"], t4["reason_code"]) == ("FAIL", "rejected")
+    # the peers have the slot, so the final verdict is symbol-specific (still FAIL)
+    assert "gap_symbol_missing" in t4["detail"] and "gap_unknown" not in t4["detail"]
     sync = gates_named(cycle, HISTORY_SYNC_GATE)
     assert [g["reason_code"] for g in sync] == ["retry_scheduled"] * (attempts - 1) + [
         "retries_exhausted"
@@ -317,6 +358,7 @@ def test_last_attempt_without_time_for_a_retry_completes_rejected(tmp_path, monk
         "rejected",
         1,
     )
+    assert broker.peers_read_at() == [(p, broker.reads[0]) for p in PEERS]  # final attempt
     assert [g["reason_code"] for g in gates_named(cycle, HISTORY_SYNC_GATE)] == [
         "deadline_no_retry"
     ]
@@ -335,6 +377,10 @@ def test_rejections_with_other_failures_are_never_retried(tmp_path, monkeypatch,
         1,
     )
     assert len(broker.reads) == 1  # no second read, although it would have been complete
+    # Phase 2 Day 4: peers are read only for a gap_unknown verdict that completes (with gap)
+    assert broker.peers_read_at() == (
+        [(p, broker.reads[0]) for p in PEERS] if bars is SHORT_WITH_GAP else []
+    )
     sync = gates_named(cycle, HISTORY_SYNC_GATE)
     assert [(g["result"], g["reason_code"]) for g in sync] == [("SKIPPED", reason)]
 

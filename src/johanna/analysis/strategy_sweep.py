@@ -43,10 +43,38 @@ from johanna.analysis.strategy_contract import (
     opposing_level,
     result,
 )
-from johanna.analysis.strategy_params import DEFAULT_STRATEGY_PARAMETERS, StrategyParameters
+from johanna.analysis.strategy_params import (
+    DEFAULT_STRATEGY_PARAMETERS,
+    StrategyParameters,
+)
+from johanna.analysis.strategy_params import PARAMETER_SET as PROVISIONAL_PARAMETER_SET
+from johanna.analysis.strategy_params import PARAMETER_STATUS as PROVISIONAL_PARAMETER_STATUS
 
 STRATEGY_ID = "liquidity_sweep_reversal"
 STRATEGY_VERSION = 1
+PARAMETER_SET = PROVISIONAL_PARAMETER_SET
+PARAMETER_STATUS = PROVISIONAL_PARAMETER_STATUS
+REASON_PREFIXES = ("ls_",)
+REASON_CODES_REQUIRED = True
+# Reason codes meaning a formed sweep was invalidated (not merely "conditions not met").
+INVALIDATION_CODES = frozenset({"ls_reclaim_lost", "ls_accepted_beyond_level"})
+INVALIDATION_CONDITIONS = (
+    "ls_reclaim_lost: a close back beyond the swept reference after the reclaim",
+    "ls_accepted_beyond_level: ls_acceptance_closes consecutive closes beyond the reference "
+    "(an accepted break, breakout domain)",
+)
+# Higher-timeframe requirements (Phase 2 Day 3, analysis.timeframes): none declared. The
+# pairing and role are unresolved (design §13 #1), so this strategy reads no HTF data.
+TIMEFRAME_REQUIREMENTS: tuple = ()
+
+DEPENDENCIES = (
+    "T4 accepted window",
+    "T5 confirmed swings and equal-extreme clusters (reconstructed as they stood, D-2)",
+    "per-candle ATR valid under T6's rule (H-3)",
+    "tick-observed closed candles",
+    "shared breach classifier (RQ-LS-3)",
+    "shared structural-level contract (opposing level)",
+)
 
 
 def _references(ctx: StrategyContext, bull: bool, start: int, p: StrategyParameters) -> list | None:

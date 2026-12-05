@@ -6,7 +6,7 @@ import json
 import logging
 import re
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from http import HTTPStatus
 from mimetypes import guess_type
 from pathlib import Path
@@ -18,9 +18,11 @@ from johanna.live_market import TIMEFRAMES
 from johanna.market_analysis import ANALYSIS_TIMEFRAMES
 from johanna.notifications import LIFECYCLE
 from johanna.operations import readiness
+from johanna.opportunities import CycleRequestError
 from johanna.persistence import MAX_WATCHLIST, SYMBOL_PATTERN
 from johanna.risk_engine import STRATEGY_IDS
 from johanna.trade_logbook import LogbookError
+from johanna.trading_config import ConfigError, VersionConflict, configuration_payload
 
 LOGGER = logging.getLogger("johanna.api")
 _CSP = (
@@ -42,6 +44,8 @@ _ROUTES: dict[str, frozenset[str]] = {
     "/api/account/summary": frozenset({"GET"}),
     "/api/account/instruments": frozenset({"GET"}),
     "/api/risk/proposal": frozenset({"GET"}),
+    # R-Phase 4/5: GET = service status and the last cycle; POST = run one explicit cycle.
+    "/api/decision/cycle": frozenset({"GET", "POST"}),
     "/api/journal/decisions": frozenset({"GET"}),
     # P6.1 shadow evaluation (read-only diagnostics; the only write is the enable switch)
     "/api/shadow/status": frozenset({"GET"}),
@@ -63,6 +67,9 @@ _ROUTES: dict[str, frozenset[str]] = {
     # P6.2b.4 M-9 user-confirmed trade links: GET lists decisions (read-only); POST is the
     # future confirmation endpoint and answers 403 not_activated (separate approval needed)
     "/api/reconciliation/links": frozenset({"GET", "POST"}),
+    # UI/UX redesign: the user's saved trading preferences (versioned; display only -- the risk
+    # engine, strategies, scheduler and execution policy never read them)
+    "/api/configuration": frozenset({"GET", "POST"}),
 }
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 # B7.2 static assets: an explicit allowlist (no path is derived from the request). The dashboard
@@ -79,8 +86,10 @@ _WEB_MODULES = (
     "analysis",
     "overlay",
     "strategies",
+    "decision_cycle",
     "panels",
     "account",
+    "cost_risk",
     "risk",
     "decisions",
     "trades",
@@ -90,6 +99,7 @@ _WEB_MODULES = (
     "evidence",
     "settings",
     "overview",
+    "configuration",
     "pages",
     "data",
     "polling",
@@ -254,6 +264,8 @@ class BackendAPI:
                 return self._response(
                     start_response, HTTPStatus.OK, self.application.cost_readiness()
                 )
+            if path == "/api/decision/cycle":
+                return self._decision_cycle(environ, start_response, method)
             if path == "/api/risk/proposal":
                 return self._risk_proposal(environ, start_response)
             if path == "/api/account/summary":
@@ -261,6 +273,8 @@ class BackendAPI:
             if path == "/api/account/instruments":
                 payload = self.application.account.instruments()
                 return self._account_payload(start_response, payload)
+            if path == "/api/configuration":
+                return self._configuration(environ, start_response, method)
             return self._save_preferences(environ, start_response)
         except Exception:
             LOGGER.exception("Unhandled backend request error")
@@ -729,6 +743,37 @@ class BackendAPI:
         payload = self.application.risk_proposal(symbol, timeframe, strategy)  # journaled
         return self._response(start_response, HTTPStatus.OK, payload)
 
+    def _decision_cycle(self, environ: dict, start_response: Callable, method: str) -> list[bytes]:
+        """R-Phase 4/5 combined decision (read-only; no order is ever placed).
+
+        ``GET``: the service status and the last cycle result (no new evaluation).
+        ``POST {"members": [{"symbol": "EURUSD", "timeframe": "M15"}, ...]}``: run one explicit
+        cycle of 1-4 members. Only M15 is decision-eligible; H1/H4/D1 members are research-only.
+        An invalid request is refused (400); nothing is truncated or repaired."""
+        service = self.application.decision_cycles
+        if method == "GET":
+            return self._response(
+                start_response, HTTPStatus.OK, {"status": service.status(), "last": service.last}
+            )
+        body = self._json_body(environ)
+        if isinstance(body, tuple):
+            return self._response(start_response, *body)
+        if set(body) != {"members"}:
+            return self._response(
+                start_response,
+                HTTPStatus.BAD_REQUEST,
+                {"error": "invalid_body", "message": 'body must be {"members": [...]}'},
+            )
+        try:
+            payload = service.run(body["members"])
+        except CycleRequestError as exc:
+            return self._response(
+                start_response,
+                HTTPStatus.BAD_REQUEST,
+                {"error": "invalid_cycle_request", "message": str(exc)},
+            )
+        return self._response(start_response, HTTPStatus.OK, payload)
+
     def _account_payload(self, start_response: Callable, payload: dict) -> list[bytes]:
         """Phase 3 read-only account data. 503 when MT5 is unavailable and nothing validated
         is cached; otherwise 200 with explicit ``status`` (LIVE/CACHED) and validation."""
@@ -763,6 +808,40 @@ class BackendAPI:
                 },
             )
         return self._account_payload(start_response, payload)
+
+    def _configuration(self, environ: dict, start_response: Callable, method: str) -> list[bytes]:
+        """GET: saved vs active trading configuration; POST: save a new version (fail closed:
+        an invalid configuration is refused whole and nothing is written)."""
+        store = self.application.trading_config
+        now = datetime.now(UTC)
+        if method == "POST":
+            body = self._json_body(environ)
+            if isinstance(body, tuple):
+                return self._response(start_response, body[0], body[1])
+            expected = body.get("expected_version")
+            if expected is not None and (
+                isinstance(expected, bool) or not isinstance(expected, int)
+            ):
+                return self._response(
+                    start_response,
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "invalid_body", "message": "expected_version must be an integer"},
+                )
+            try:
+                store.save(body.get("config"), expected)
+            except ConfigError as exc:
+                return self._response(
+                    start_response,
+                    HTTPStatus.BAD_REQUEST,
+                    {"error": "invalid_configuration", "errors": exc.errors},
+                )
+            except VersionConflict as exc:
+                return self._response(
+                    start_response,
+                    HTTPStatus.CONFLICT,
+                    {"error": "version_conflict", "current_version": exc.current},
+                )
+        return self._response(start_response, HTTPStatus.OK, configuration_payload(store, now))
 
     def _save_preferences(self, environ: dict, start_response: Callable) -> list[bytes]:
         content_type = environ.get("CONTENT_TYPE", "").split(";", 1)[0].strip().lower()

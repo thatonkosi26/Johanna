@@ -7,13 +7,15 @@ import { emptyState, esc, pageHeading, prefs, pretty, setInner, stampSeconds, st
 import { marketStatus } from "./status.js";
 import { malformed, tradeGet } from "./api.js";
 import { marketInfoMarkup, quoteStripMarkup, watchlistMarkup } from "./quotes.js";
-import { chartMarkup } from "./chart.js";
+import { chartKey, chartMarkup } from "./chart.js";
 import { analysisPanelCompact } from "./analysis.js";
 import { calendarMarkup } from "./panels.js";
 import { accountExpired, fieldMarkup } from "./account.js";
-import { RISK_STATUS, riskKey } from "./risk.js";
+import { DEFAULT_RISK_STRATEGY, riskKey, riskStatusLabel, riskStrategy } from "./risk.js";
+import { STRATEGY_LABEL, coordinatorStateLabel, eligibilityChip, timeframeEligibility } from "./strategies.js";
 import { dimensionChip } from "./decisions.js";
-import { opsChip, statusBand } from "./components.js";
+import { freshnessStamp, headroom, opsChip, statusBand, verdictCard } from "./components.js";
+import { sessionsSummaryCard } from "./configuration.js";
 import { opsViews } from "./control.js";
 
 // Decisions: a journal read only (no MT5), loaded when Overview opens, never polled. The trade
@@ -51,12 +53,12 @@ function accountCard() {
 function riskLine() {
   const payload = state.risk.key === riskKey() ? state.risk.payload : null;
   if (!payload) return line("Current risk proposal", `${opsChip("NOT CHECKED")} <span class="muted">not evaluated in this session (open Decisions &amp; Risk)</span>`, "overview-risk");
-  const [label] = RISK_STATUS[payload.status] ?? ["Unavailable"];
+  const [label] = riskStatusLabel(payload.status, payload.timeframe);
   const volume = payload.sizing?.volume;
   const blocking = volume == null
     ? `No actionable volume: ${esc(payload.rejection_reasons?.[0]?.reason ?? payload.unverified?.[0]?.reason ?? (payload.sizing?.includes_costs === false ? "transaction costs not established" : "not established"))}`
     : `Proposed ${esc(volume)} lots — a proposal for manual review, not an order`;
-  return line("Current risk proposal", `<span class="field-chip" data-overview-risk="${esc(payload.status)}">${esc(label)}</span> <span class="muted">${esc(payload.symbol)} · ${esc(payload.timeframe ?? "")} · ${blocking}</span>`, "overview-risk");
+  return line("Current risk proposal", `<span class="field-chip" data-overview-risk="${esc(payload.status)}">${esc(label)}</span> <span class="muted">${esc(payload.symbol)} · ${esc(payload.timeframe ?? "")}${riskStrategy() === DEFAULT_RISK_STRATEGY ? "" : ` · ${esc(STRATEGY_LABEL[riskStrategy()])}`} · ${blocking}</span>`, "overview-risk");
 }
 
 function decisionsCard() {
@@ -69,7 +71,7 @@ function decisionsCard() {
   } else if (!data.decisions.length) {
     body = emptyState("No decisions recorded yet", "Decisions are recorded when an analysis or a risk proposal is requested.");
   } else {
-    body = `<div class="table-scroll"><table class="data-table compact-table" id="overview-decisions"><thead><tr><th>Last seen</th><th>Market</th><th>Analysis</th><th>Risk</th><th>Eligibility</th><th>Execution</th></tr></thead><tbody>${data.decisions.map((d) => `<tr data-decision="${esc(d.id)}"><td>${esc(stampSeconds(d.last_seen_utc))}</td><td>${esc(d.symbol)} · ${esc(d.timeframe)}</td><td>${esc(pretty(d.analysis_outcome))}</td><td>${dimensionChip(d.risk_status, "risk")}</td><td>${dimensionChip(d.trade_eligibility, "eligibility")}</td><td>${dimensionChip(d.execution_status, "execution")}</td></tr>`).join("")}</tbody></table></div>`;
+    body = `<div class="table-scroll"><table class="data-table compact-table" id="overview-decisions"><thead><tr><th>Last seen</th><th>Market</th><th>Analysis</th><th>Risk</th><th>Eligibility</th><th>Execution</th></tr></thead><tbody>${data.decisions.map((d) => `<tr data-decision="${esc(d.id)}"><td>${esc(stampSeconds(d.last_seen_utc))}</td><td>${esc(d.symbol)} · ${esc(d.timeframe)}</td><td>${esc(pretty(d.analysis_outcome))}</td><td>${dimensionChip(d.risk_status, "risk", d.timeframe)}</td><td>${dimensionChip(d.trade_eligibility, "eligibility", d.timeframe)}</td><td>${dimensionChip(d.execution_status, "execution")}</td></tr>`).join("")}</tbody></table></div>`;
   }
   return card("Decisions & risk", "ANALYSIS · RISK · ELIGIBILITY · EXECUTION (SEPARATE)", `${body}<div class="info-list">${riskLine()}</div>
     <div class="panel-note account-note">A market-analysis candidate is not an approved trade, and a risk proposal is not an order. <button class="text-link" type="button" data-page="signals">Decision history</button></div>`, "overview-decisions-card");
@@ -147,23 +149,66 @@ function alertsCard() {
     <div class="panel-note account-note"><button class="text-link" type="button" data-page="control">Open System Control Centre</button></div>`, "overview-alerts");
 }
 
+// Opportunity / NO_TRADE summary from the analysis already held for the selected instrument (the
+// same evaluation the compact analysis shows); NO_TRADE is a valid decision, never an error.
+function opportunityCard() {
+  const envelope = state.analysis && state.analysisKey === chartKey() ? state.analysis : null;
+  const decision = envelope?.result?.decision;
+  const final = envelope?.strategies?.coordination?.final?.state;
+  const eligibility = envelope ? timeframeEligibility(envelope.timeframe) : null;
+  let verdict;
+  if (!decision) verdict = verdictCard("unavailable", "Not evaluated yet", "No analysis has been received for the selected instrument in this session.", { id: "overview-verdict" });
+  // DD-06: a candidate on a research-only timeframe can never become an actionable opportunity.
+  else if (decision.outcome === "TRADE_CANDIDATE" && eligibility !== "decision") verdict = verdictCard("no-trade", "Research candidate · research only", `${esc(envelope.symbol)} ${esc(envelope.timeframe)}: a research finding only. This timeframe cannot produce an actionable opportunity.`, { id: "overview-verdict" });
+  else if (decision.outcome === "TRADE_CANDIDATE") verdict = verdictCard("candidate", "Candidate for manual review", `${esc(envelope.symbol)} ${esc(envelope.timeframe)}: review the risk proposal. A candidate is not an approved trade.`, { id: "overview-verdict" });
+  else verdict = verdictCard("no-trade", "NO_TRADE · a valid decision", `${esc(envelope.symbol)} ${esc(envelope.timeframe)}: ${esc((decision.reasons ?? [])[0] ?? "no setup qualified")}.`, { id: "overview-verdict" });
+  return `<section class="panel overview-card" id="overview-opportunity"><div class="panel-head"><span class="panel-title">Opportunities</span><span class="panel-meta">SELECTED INSTRUMENT</span></div>
+    <div class="overview-card-body">${verdict}${eligibility ? `<div class="info-row"><span>Timeframe eligibility</span><strong>${eligibilityChip(eligibility, envelope.timeframe)}</strong></div>` : ""}${final ? `<div class="info-row"><span>Four-strategy assessment</span><strong data-overview-coordination="${esc(final)}">${esc(eligibility === "decision" ? pretty(final) : coordinatorStateLabel(final, true))}</strong></div>` : ""}
+    ${freshnessStamp(envelope ? state.analysisReceivedAt : 0, { label: "Analysis received" })}</div>
+    <div class="panel-note account-note"><button class="text-link" type="button" data-page="risk">Open Current Candidate</button> <button class="text-link" type="button" data-page="strategies">Open Strategies</button></div></section>`;
+}
+
+// Portfolio risk from data already held (the last risk proposal of this session) and the active
+// policy from /api/configuration; nothing is polled for it.
+function portfolioRiskCard() {
+  const payload = state.risk.key === riskKey() ? state.risk.payload : null;
+  const daily = payload?.daily_risk;
+  const active = state.config.payload?.active;
+  const saved = state.config.payload?.saved?.config?.risk;
+  const used = daily?.limit && daily?.remaining != null ? ((daily.limit - daily.remaining) / daily.limit) * 100 : NaN;
+  const body = daily
+    ? `${headroom("Daily risk used", used, daily.remaining != null ? `${Number(daily.remaining).toFixed(2)} ${payload.sizing?.currency ?? ""} remaining of ${Number(daily.limit).toFixed(2)}` : "Remaining allowance unverified")}
+      <div class="info-row"><span>Open positions (risk engine)</span><strong>${esc(daily.positions ?? "unverified")}</strong></div>`
+    : `<p class="freshness">Not checked in this session: daily risk comes with a risk proposal (Current Candidate).</p>`;
+  return `<section class="panel overview-card" id="overview-portfolio-risk"><div class="panel-head"><span class="panel-title">Portfolio risk</span><span class="panel-meta">ENFORCED POLICY</span></div>
+    <div class="overview-card-body">${body}
+      <div class="info-row"><span>Per trade (enforced)</span><strong>${active ? `${esc(active.risk_per_trade_pct)}% of equity` : "—"}</strong></div>
+      <div class="info-row"><span>Daily limit (enforced)</span><strong>${active ? `${esc(active.daily_risk_limit_pct)}%` : "—"}</strong></div>
+      <div class="info-row"><span>Aggregate open risk (your preference)</span><strong>${saved?.max_aggregate_open_risk_pct != null ? `${esc(saved.max_aggregate_open_risk_pct)}% · saved, not enforced` : "Unconfigured"}</strong></div></div>
+    <div class="panel-note account-note"><button class="text-link" type="button" data-page="config-risk">Open risk configuration</button></div></section>`;
+}
+
 export function overviewCards() {
-  return `${accountCard()}${decisionsCard()}${journalCard()}${alertsCard()}`;
+  return `${accountCard()}${opportunityCard()}${portfolioRiskCard()}${decisionsCard()}${alertsCard()}${journalCard()}`;
 }
 
 export function overviewPage() {
-  return `${pageHeading("Overview", "Market, decisions, journal and system state", `<span id="market-heading-badge">${statusBadge(marketStatus())}</span>`)}
+  return `${pageHeading("Overview", "System state, sessions, market conditions, opportunities and risk", `<span id="market-heading-badge">${statusBadge(marketStatus())}</span>`)}
     <div id="overview-status">${statusBand()}</div>
+    <div class="overview-command">
+      <div id="overview-sessions">${sessionsSummaryCard()}</div>
+      ${analysisPanelCompact()}
+      <div class="overview-cards" id="overview-cards">${overviewCards()}</div>
+    </div>
+    <h2 class="section-heading" id="overview-market-glance">Market glance</h2>
     ${quoteStripMarkup()}
     <div class="overview-grid">
       ${chartMarkup()}
       <section class="panel watchlist-panel"><div class="panel-head"><span class="panel-title">Watchlist</span><span class="panel-meta">${(prefs().currency_pair_watchlist ?? []).length} PAIRS · MT5</span></div>${watchlistMarkup()}</section>
     </div>
-    <div class="overview-cards" id="overview-cards">${overviewCards()}</div>
     <div class="lower-grid">
       <section class="panel lower-panel"><div class="panel-head"><span class="panel-title">Market information</span><span class="panel-meta">DATA FRESHNESS</span></div>${marketInfoMarkup()}</section>
       <section class="panel lower-panel"><div class="panel-head"><span class="panel-title">Economic calendar</span><button class="text-link" data-page="calendar">View calendar</button></div>${calendarMarkup(4)}</section>
-      ${analysisPanelCompact()}
     </div>`;
 }
 

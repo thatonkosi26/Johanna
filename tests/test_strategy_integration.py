@@ -21,8 +21,10 @@ from risk_fixtures import (
     stack,
 )
 from test_market_analysis import FakeLive, service
+from test_strategies import FILLER_REASON
 
 from johanna import risk_engine
+from johanna.analysis.strategy_interface import _candidate as build_candidate
 from johanna.decision_journal import _sha256, analysis_record, risk_record
 from johanna.risk_engine import AUTHORISING_STATE, RISK_POLICY, STRATEGY_IDS
 from johanna.strategy_coordination import RANKING_CRITERIA, coordinate
@@ -99,11 +101,28 @@ def coordinated(env: dict) -> dict:
     return env
 
 
+FIXTURE_EVIDENCE = {
+    "id": "fixture_qualified",
+    "result": "pass",
+    "observed": None,
+    "threshold": None,
+    "detail": "hand-built qualified record (test fixture; not a strategy evaluation)",
+}
+
+
 def record(env: dict, sid: str, status: str = "qualified", **fields) -> dict:
-    """Set one strategy record (same analysis) and regenerate the coordination."""
+    """Set one strategy record (same analysis) and regenerate the coordination.
+
+    Gate8 (K1 as clarified): Phase 4 checks every record against the strategy-result contract,
+    so the edited record stays contract-consistent. A hand-built ``qualified`` record carries
+    the ``not_invalidated`` state, applicability ``True``, one passing evidence item labelled as
+    a fixture (it is not a strategy evaluation; the genuine strategy-to-Phase-4 paths are in
+    ``test_phase3_result_integrity.py``) and a candidate built from it by the interface's own
+    builder. A ``not_qualified`` record carries no candidate and the ``not_formed`` state."""
     env = copy.deepcopy(env)
     result = env["result"]
     rec = env["strategies"]["suite"]["results"][sid]
+    invalidation = dict(rec.get("invalidation") or {})
     if status == "qualified":
         rec.update(
             setup_status="qualified",
@@ -116,10 +135,22 @@ def record(env: dict, sid: str, status: str = "qualified", **fields) -> dict:
             selected_level=dict(fields.pop("level")),
             reason_codes=[],
             cautions=list(fields.pop("cautions", [])),
+            applicability={"applicable": True, "reason": "hand-built qualified record (fixture)"},
+            evidence=[dict(FIXTURE_EVIDENCE)],
+            invalidation={**invalidation, "state": "not_invalidated", "reasons": []},
         )
     else:
-        rec.update(setup_status=status, direction=None, reason_codes=["test_not_qualified"])
+        # a real code the strategy emits on a non-qualified result (exact-vocabulary
+        # correction, 2026-12-04; see test_strategies.FILLER_REASON for each code's source)
+        rec.update(
+            setup_status=status,
+            direction=None,
+            reason_codes=[FILLER_REASON[sid]],
+            invalidation={**invalidation, "state": "not_formed", "reasons": []},
+        )
     rec.update(as_of_utc=result["as_of_utc"], **fields)
+    rec["timestamps"] = {**(rec.get("timestamps") or {}), "as_of_utc": rec["as_of_utc"]}
+    rec["candidate"] = build_candidate(rec) if rec["setup_status"] == "qualified" else None
     return coordinated(env)
 
 
@@ -408,7 +439,8 @@ def test_h1_a_valid_coordinated_trend_continuation_proposal_is_approved() -> Non
             lambda e: e["strategies"]["suite"]["results"]["trend_continuation"].update(
                 setup_status="qualified", direction="sideways"
             ),
-            "suite is malformed",
+            # coordinator v2 (K1): classified as an evaluation defect (v1 crashed -> malformed)
+            "evaluation incomplete",
         ),
         (lambda e: e["strategies"].pop("coordination"), "no coordination to confirm"),
         (lambda e: e["strategies"].update(coordination="x"), "no coordination to confirm"),
@@ -435,7 +467,8 @@ def test_h1_direct_python_callers_cannot_bypass_coordination(mutate, expected) -
     env = copy.deepcopy(inputs.analysis)
     mutate(env)
     result = direct(replace(inputs, analysis=env))
-    auth = refused(result)
+    check = "evaluation_integrity" if expected == "evaluation incomplete" else None
+    auth = refused(result, check) if check else refused(result)
     assert expected in auth["reason"], auth["reason"]
 
 

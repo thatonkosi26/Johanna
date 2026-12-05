@@ -302,11 +302,15 @@ class CostPolicyRegistry:
             )
         return {"status": "installed", "records": items}
 
-    def proposed_terms(self, live_terms: Mapping[str, str | None] | None = None) -> CostTerms:
-        """The CostTerms the registry *would* supply (APPROVED, current, not superseded).
-        For diagnostics only: nothing in Johanna uses it for risk without a separate approval."""
+    def approved_records(
+        self, live_terms: Mapping[str, str | None] | None = None
+    ) -> tuple[list[CostComponent], list[HoldingAssumption]]:
+        """Current user-APPROVED records (not rejected, invalidated, superseded or expired), as
+        production records. Not validated as a set: two approvals for one cost or for one
+        holding timeframe are both returned, for the caller to treat as a conflict (D16)."""
         history = self.history(live_terms)
-        components, holding = [], {}
+        components: list[CostComponent] = []
+        holding: list[HoldingAssumption] = []
         for item in history["records"]:
             if item["effective_state"] != "APPROVED":
                 continue
@@ -317,18 +321,30 @@ class CostPolicyRegistry:
             )
             if item["kind"] == "holding":
                 data = item["record"]
-                holding[item["timeframe"]] = HoldingAssumption(
-                    timeframe=item["timeframe"],
-                    max_hours=float(data["value"]),
-                    rationale=data["rationale"],
-                    status="APPROVED",
-                    effective_utc=_parse(data["effective_utc"]),
-                    policy_version=data["policy_version"],
-                    approved_at_utc=approved,
+                holding.append(
+                    HoldingAssumption(
+                        timeframe=item["timeframe"],
+                        max_hours=float(data["value"]),
+                        rationale=data["rationale"],
+                        status="APPROVED",
+                        effective_utc=_parse(data["effective_utc"]),
+                        policy_version=data["policy_version"],
+                        approved_at_utc=approved,
+                    )
                 )
             else:
                 components.append(_component(item["record"], status="VERIFIED", approved=approved))
-        return CostTerms(components=tuple(components), holding=holding)
+        return components, holding
+
+    def proposed_terms(self, live_terms: Mapping[str, str | None] | None = None) -> CostTerms:
+        """The CostTerms the registry supplies (APPROVED, current, not superseded). Raises
+        ValueError when two approvals cover one cost (``ProductionCostGate`` resolves that
+        conflict fail-closed per record instead)."""
+        components, holding = self.approved_records(live_terms)
+        timeframes = [h.timeframe for h in holding]
+        if len(set(timeframes)) != len(timeframes):
+            raise ValueError("two approved holding periods cover one timeframe")
+        return CostTerms(components=tuple(components), holding={h.timeframe: h for h in holding})
 
 
 def _instrument_terms(data: Mapping[str, Any], live_terms: Mapping[str, Any]) -> dict:
