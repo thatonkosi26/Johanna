@@ -215,3 +215,263 @@ tests.
     metadata and checks are kept.
   - **Live verification** of T1/T2 against the real terminal is still outstanding, and your
     backend still needs your permission to restart.
+
+---
+
+## 11. Update — Phase 2, Day 4 (2026-11-29): peer-aware continuity and `gap_unknown`
+
+**States, kept distinct:**
+- **IMPLEMENTED (source):** yes.
+- **TESTED (offline, synthetic):** yes.
+- **DEPLOYED:** no (the running backend predates Phase 1).
+- **Empirically validated:** no.
+- **Calendar or market coverage verified:** no.
+
+### 11.1 Previous limitation (root cause)
+
+The rules in §3 always supported peers. They were unreachable in production for two reasons:
+- **No peers in the request path.** `MarketAnalysisService._compute` (`src/johanna/market_analysis.py`) called `evaluate_market_snapshot_with_validation(snapshot, analysed_at=…, parameters=…)` without `peers`, so `validate_window` → `analyse_continuity` received `peers=None`. Every unexplained gap was therefore `unknown`, and T4 reported `gap_unknown` (FAIL).
+- **No peer validation.** `_peer_times` accepted raw open times: no closure, staleness, grid or time-bound checks.
+
+The replay runner and the Day 3 HTF views also pass no peers. They are unchanged.
+
+### 11.2 How peer evidence now reaches T3
+
+1. **Pre-check.** `market_analysis._has_unexplained_gap` runs T3 without peers on the base snapshot's closed candles.
+2. **Peer reads.** Only if a gap is `unknown` does `_compute` read one snapshot per peer: the other pairs of `PEER_UNIVERSE = ("EURUSD", "GBPUSD", "USDJPY")`. That is the configured universe, equal to `shadow_evaluation.PAIRS` (a test keeps them equal), using the same timeframe and count and the existing worker path.
+   - **No gap:** no extra MT5 read, and the call into T6 is unchanged.
+   - **A failed peer read** (any exception, including a deferred background read) makes that peer unusable. It never fails the analysis.
+3. **One evaluation time.** `analysed_at` is read after the last snapshot returns, so base and peers are judged at the same instant.
+4. **Independent validation.** Each peer goes through `continuity.peer_evidence` (below), and the records pass into the **unchanged** single pipeline `evaluate_market_snapshot_with_validation(..., peers=…)` → T4 → T3.
+
+**The shadow scheduler path** was first left without peers (`analyse_background` uses `read_peers=False`). An earlier version that read peers there failed 8 tests in `tests/test_shadow_history_sync.py`. **The Day 4 remediation (§11.8) adds peers to that path**, on the final attempt of a window only. `analyse_background` itself still reads no peer.
+
+### 11.3 Peer eligibility and validation (`continuity.peer_evidence`)
+
+**A peer is rejected entirely (`usable: False`, reasons) when it is:**
+
+| Reason code | Cause |
+|---|---|
+| `peer_unavailable` | No snapshot |
+| `peer_is_evaluated_symbol` | The peer is the symbol being evaluated |
+| `peer_identity_mismatch` | Another symbol's snapshot |
+| `peer_timeframe_mismatch` | Another timeframe |
+| `peer_snapshot_<state>` | Not T2 `live` at the shared `analysed_at`: stale, provisional, refused, or a conflicting duplicate |
+| `peer_read_failed:<code>` | The read itself failed |
+
+**For a usable peer:**
+- **Data:** only candles that are `tick_observed`, `valid` with no issues, on the UTC grid, and closed by `analysed_at` count.
+- **Unusable:** forming, `clock_only`, `unknown`, invalid or T1-rejected candles are neither data nor evidence of absence.
+- **Future:** candles closing after `analysed_at` are dropped (`dropped_future`).
+- **Off-grid:** off-grid timestamps (`peer_candle_timestamp_invalid`) are dropped. That includes non-UTC D1 days.
+
+**A peer informs a gap only if** its data span the gap's required slots and **none of those slots is unusable** for it. Peer candles are never substituted for the evaluated symbol's candles. Only open times are compared.
+
+### 11.4 Classification (unchanged rules) and the meaning of `gap_unknown`
+
+| Evidence | T3 class | T4 code / severity | Effect |
+|---|---|---|---|
+| Calendar covers the gap (weekend, configured holiday, reopen within tolerance) | `configured_closure` | none | Not a gap |
+| No informative peer | `unknown` | **`gap_unknown`, FAIL** | Window rejected → T6 R1 `NO_TRADE` → strategies `not_evaluable` → coordinator `NOT_EVALUABLE` |
+| Informative peers all also missing | `market_wide_unverified` | `gap_market_wide_unverified`, PROVISIONAL | Window provisional → T6 R2 (diagnostic only); **never a closure** |
+| At least one informative peer has data | `symbol_missing` | `gap_symbol_missing`, FAIL | Window rejected (R1) |
+
+**Meaning of `gap_unknown`:** a required slot is missing, and the available evidence cannot establish whether it is a closure or a data problem. It is never treated as continuity, a closure, a valid indicator input, or any directional or neutral signal.
+
+**Peers can only refine an unexplained gap; they can never make a window accepted.** Every non-closure gap now also records:
+- `peer_status`: `none_supplied` / `none_valid` / `not_covering` / `informative`;
+- `peers_rejected` (with reasons);
+- `peers_not_informative`;
+- `peer_agreement`: `consistent` / `conflicting`. Conflicting means one peer traded while another did not. The evaluated symbol is then still `symbol_missing` (FAIL); no continuity is inferred.
+
+The T3 summary adds `peers_rejected`. These fields reach the analysis envelope inside the existing `window_validation.dimensions.continuity.reasons[*].gaps`, with no new envelope keys.
+
+### 11.5 Weekends, holidays and sessions
+
+**Supported:**
+- the configured weekly closure (Friday 17:00 → Sunday 17:05 New York, through DST);
+- configured holidays (25 Dec, 1 Jan);
+- reopen tolerance and Sunday partial-session slots (required, so expected).
+
+**Peers do not establish closures:**
+- **unconfigured holidays** (for example Good Friday) are `unknown` without peers and `market_wide_unverified` with peers all missing, never `configured_closure`;
+- **a missing candle adjacent to a holiday or weekend** is not absorbed by it.
+
+**Not supported:**
+- **instrument-specific sessions or holiday calendars:** one broker-wide calendar applies to all symbols. A peer that trades when another does not is recorded as a conflict;
+- **non-UTC server clocks:** they fail closed, since off-grid candles are rejected.
+
+### 11.6 Tests
+
+**New module:** `tests/test_peer_continuity.py`, 45 tests:
+- peer validation (10 groups);
+- classification, including conflict, rejection, non-coverage, unusable slots, the original list form, and no single authoritative peer;
+- weekends in summer and winter, Sunday reopen, Friday's last candle, Sunday partial slots;
+- configured holiday, a missing candle next to a holiday, an unconfigured holiday, different peer availability on a holiday;
+- non-UTC D1;
+- temporal integrity: future peer data cannot change a result, prefix invariance;
+- downstream: `gap_unknown` → R1/`not_evaluable`/`NOT_EVALUABLE`, market-wide → R2, symbol-specific → rejected, peers never accept a window;
+- the request path: no gap means no peer read; peers are read and used; a failed peer read leaves `gap_unknown`; the peer universe matches;
+- the first scheduled step (`analyse_background`) reads no peer. The scheduled path's peer step is tested separately (§11.8).
+
+**Mutation checks (in memory):**
+
+| Behaviour broken | Result |
+|---|---|
+| Accept stale peers | 3 failed |
+| Accept incomplete candles | 6 failed |
+| Ignore unusable gap candles | 1 failed |
+| Allow future candles | 21 failed |
+| No peer reads | 2 failed |
+
+**Full suites (`<venv>/Scripts/python.exe -m pytest -q -p no:cacheprovider -rfEs`):**
+- **Run 1:** 3.13.3 had **8 failed** (`tests/test_shadow_history_sync.py`, caused by peer reads on the scheduler path), 3,584 passed, 1 skipped. The 3.11.8 run was stopped partway after the regression was found. Both logs are kept.
+- **After the fix, 3.13.3:** 3,592 passed, **1 failed**, 1 skipped (POSIX chmod), 1,313.6 s, exit 1.
+- **After the fix, 3.11.8:** 3,592 passed, **1 failed**, 1 skipped, 1,281.0 s, exit 1.
+- **Both failures** are `tests/test_browser_overlay_phase2.py::test_unmappable_ema_points_are_suppressed_and_reported`: a page-heading timeout whose captured cause is the known Edge `net::ERR_NO_BUFFER_SPACE` (`panels.js` on 3.13, `risk.js` on 3.11). Not retried.
+
+**Contract test updates in `tests/test_market_analysis.py`, made deliberately and exactly:**
+- `test_api_valid_requests_return_the_envelope` now states the exact reads. H1 makes 1; the H4/D1 fixture windows, which contain an unexplained gap, make base + GBPUSD + USDJPY.
+- The import allowlist now includes `johanna.analysis.continuity`.
+
+### 11.7 Limitations and dependencies
+
+- **Market coverage unverified:** peer behaviour is shown on synthetic data only. Real peer history and broker calendars were not inspected (no MT5 or `data/` access).
+- **Calendar incomplete:** only two holidays are configured. Any other closure is at best `market_wide_unverified`.
+- **Extra reads:** an analysis with an unexplained gap costs two extra MT5 bars reads. Base snapshot age is still judged at the shared `analysed_at`, so slow peer reads can make the base snapshot stale. That fails closed.
+- **Replay and HTF views:** both still pass no peers. They need peer datasets or a decision.
+- **Instrument sessions:** instrument-specific session calendars are not modelled.
+- **Scheduled path:** superseded by §11.8, which adds peers on the final attempt only.
+
+## 11.8 Remediation — Phase 2, Day 4 (2026-11-30): peers on the scheduled shadow path
+
+**States, kept distinct:**
+- **IMPLEMENTED (source):** yes.
+- **TESTED (offline, synthetic):** yes.
+- **DEPLOYED:** no.
+- **Empirically validated:** no.
+- **OPERATIONALLY ACTIVE:** no. The shadow scheduler stays OFF and was not started; execution stays DISABLED.
+
+### 11.8.1 Why the first attempt was disabled (root cause)
+
+Reading peers inside `analyse_background` on every attempt broke the P6.1.1 history-sync contract in two ways.
+
+1. **Retries were lost or mislabelled.** E1 uses T3's peer-refined class. So a gap that peers refine changes the T4 FAIL codes that `history_sync_retryable` keys on:
+   - **Peers have the slot:** the codes become `gap_symbol_missing` + `closed_history_gap`. That is not history-sync-only, so the window completed rejected at once (`not_retried_mixed`) instead of being retried with a fresh base read. Yet a lagging history on the evaluated symbol is exactly what P6.1.1 retries for.
+   - **Peers also lack it:** the window became PROVISIONAL, was not retried, and was labelled `recovered`.
+2. **Contention was hidden.** A peer read that was deferred (`background_deferred`) or failed (`timeout`, `worker_failed`, `mt5_busy`) was swallowed as an unusable peer. The attempt then completed instead of taking the existing `mt5_worker_busy` retry or the `FAILURE_PAUSE` backoff.
+
+The 8 failures of the first run were these effects. Their fake broker also ignored the symbol, so peer reads consumed the evaluated symbol's script.
+
+### 11.8.2 Decision: peers on the final attempt only
+
+- **Retried attempts read no peer.** An attempt that will be retried for history sync is retried exactly as before: same codes, same schedule, a fresh base read. Peers cannot make a window accepted, so on a retried attempt they would only spend MT5 reads.
+- **Only a completing attempt with `gap_unknown` reads peers.** The scheduler calls `MarketAnalysisService.analyse_background_with_peers(symbol, timeframe, snapshot)` once (`ShadowEvaluationService._with_peers`). That covers the last retry, no time to retry, and mixed rejections.
+  - It re-evaluates **the same base snapshot**, with no new base read, through the unchanged pipeline (`peer_evidence` → T4 → T3/E1 → T5/T6 → strategies).
+  - It reads each other pair of `PEER_UNIVERSE` at most once, inside the attempt's `background_reads()`.
+  - It reads nothing when the calendar explains every gap. The pre-check is the same `_has_unexplained_gap`.
+- **One evaluation time.** `analysed_at` is read after the last peer read. The base snapshot's age therefore includes the peer reads: T2 refuses a base that slow reads made older than 5 s (`snapshot_refused`, R1).
+- **Invariant.** If the refined envelope were accepted or a `TRADE_CANDIDATE`, the window ends `FAILED` / `evaluation_error` and nothing is recorded. This cannot happen through the pipeline, and is checked anyway.
+
+### 11.8.3 Read pacing and contention (unchanged)
+
+- **Unchanged constants:** `DATA_RETRY`, `CONTENTION_RETRY`, `FAILURE_PAUSE`, the deadlines, `HISTORY_SYNC_CODES` and background admission (idle and quiet only, never queued). A test pins them.
+- **Base reads per window:** identical to the pre-Day-4 schedule, which a test asserts exactly.
+- **Peer reads:** at most 2 per completing attempt with an unexplained gap, and none otherwise.
+- **Failed peer reads:**
+  - **Deferral or worker failure** (`PEER_CONTENTION_CODES` = `background_deferred` plus the scheduler's worker-failure codes): it propagates. The attempt takes the existing `mt5_worker_busy` retry (5 s, or `SKIPPED` at the deadline) or `worker_backoff` (`FAILURE_PAUSE`). No further peer is read in that attempt, and the next attempt re-reads the base.
+  - **Any other failure:** that peer is unusable (`peer_read_failed:<code>`). The gap stays `gap_unknown` and the window is rejected (fail closed).
+- **Dashboard path unchanged:** it never propagates a peer failure.
+
+### 11.8.4 Exact behaviour when peer evidence is unavailable
+
+| Peer evidence on the final attempt | T4 / T6 | `T4.history_sync` outcome |
+|---|---|---|
+| None usable (failed read, stale, incomplete, invalid, wrong identity) | `gap_unknown` FAIL → R1 | `retries_exhausted` / `deadline_no_retry` (unchanged) |
+| An informative peer has the slot | `gap_symbol_missing` FAIL → R1 | `retries_exhausted` / `deadline_no_retry` (codes show `gap_symbol_missing`) |
+| Every informative peer lacks it | market-wide PROVISIONAL → R2 (never a candidate) | **new** `market_wide_unverified` (SKIPPED, never `recovered`) |
+| Deferred / failed peer read | none (attempt not completed) | `mt5_worker_busy` / `worker_backoff` retry or SKIPPED |
+
+**Diagnostics added:**
+- `T4.history_slots` now also records the exact slots of a `gap_symbol_missing` reason.
+- `diagnostics()["history_sync"]["provisional_market_wide_unverified"]` counts market-wide outcomes (additive key).
+- The dashboard text is unchanged.
+
+### 11.8.5 Tests
+
+**Fixture correction in `tests/test_shadow_history_sync.py`.** The fake `Broker` now separates peer reads, so every existing assertion is unchanged:
+- **Evaluated symbol:** `reads` still counts EURUSD reads only.
+- **Peers:** each peer has its own script, and its reads go into `peer_reads`, recording the symbol, time and background flag.
+
+**Assertions added to 4 tests** (none removed or loosened):
+- no peer read during retries;
+- each peer read exactly once on the final attempt, as background reads;
+- the final verdict is `gap_symbol_missing`.
+
+**New module `tests/test_shadow_peer_continuity.py`, 27 tests:**
+- **Pacing:** pacing constants; the exact base-read schedule with peers only at the end.
+- **When peers are read:** none for a calendar-explained window (four weekends) or a recovered retry; a mixed rejection completing at once.
+- **Final verdicts:** `gap_symbol_missing`; market-wide (provisional, R2, never recovered, diagnostics counter); conflicting peers.
+- **Contention:**
+  - a deferred peer read is retried with a fresh base read;
+  - a deferral at the deadline is SKIPPED;
+  - a worker failure takes the backoff;
+  - other failures leave `gap_unknown`.
+- **Fail-closed guards:** slow peer reads leave the stale base refused; the invariant guard.
+- **Scenarios on the scheduled API:** summer and winter weekends and Christmas read nothing; a missing Sunday reopen candle; an unconfigured holiday (Good Friday) is market-wide at best; differing peer sessions conflict.
+- **Peer evidence and paths:**
+  - stale, incomplete and invalid peers are rejected with their exact reasons;
+  - peers are judged at the one time read after the peer reads;
+  - contention propagates on the scheduled path, while the dashboard is unchanged;
+  - the snapshot key is checked;
+  - no new envelope keys and no HTF import.
+- **Strategies:** the four strategies stay `not_evaluable` with no direction (`NOT_EVALUABLE`) on every refined verdict.
+
+**Mutation checks (in memory, run against the two shadow test modules):**
+
+| Behaviour broken | Result |
+|---|---|
+| Peers read on every attempt | 16 failed |
+| Contention swallowed on peer reads | 5 failed |
+| Invariant guard removed | 4 failed |
+| Market-wide labelled `recovered` | 1 failed |
+| Scheduler never reads peers | 13 failed |
+| Evaluation time taken before the peer reads | 2 failed |
+
+**Focused suites:** 26 modules (peer, market analysis, all shadow, sessions/continuity, window, recency, HTF, decision journal and strategy tests) gave **1,111 passed** on 3.13.3.
+
+**Full suites** (`<venv>/Scripts/python.exe -m pytest -q -p no:cacheprovider -rfEs`, run once each, nothing retried). The `src/` and `tests/` hashes (278 files) were identical before and after.
+
+| Python | Collected | Passed | Failed | Errors | Skipped | Time | Exit |
+|---|---|---|---|---|---|---|---|
+| 3.11.8 | 3,621 | **3,620** | 0 | 0 | 1 (POSIX chmod) | 1,182.4 s | 0 |
+| 3.13.3 | 3,621 | 3,613 | 2 | 6 (5 setup, 1 teardown) | 1 (POSIX chmod) | 50,501 s (14 h 02 min elapsed) | 1 |
+
+**The 3.13.3 run is not a clean verification.** It took 14 hours of elapsed time against a normal ~22 min, and stalled for long periods. That suggests the host was suspended during the run, though this was not verified. All 8 problems are browser-harness failures in modules this change does not touch:
+- `test_browser_smoke.py::test_quotes_failing_before_any_success_show_unavailable_without_prices`: the known Edge `net::ERR_NO_BUFFER_SPACE` (`trades.js`), captured by the harness diagnostic.
+- `test_browser_l1_dashboard.py::test_b_e1_recency_rejection_is_unavailable_never_current`: `ConnectionError: WebSocket closed`. The Edge DevTools connection was lost.
+- **Five more tests in the same module** could not set up, with `ConnectionAbortedError [WinError 10053]` and an Edge relaunch that timed out after 10 s (`subprocess.TimeoutExpired`):
+  - `test_c_recovery_from_e1_rejection_to_the_accepted_capture`;
+  - `test_c_recovery_also_on_the_overview_panel`;
+  - `test_d_accepted_capture_becomes_outdated_when_expired`;
+  - `test_d_accepted_capture_becomes_outdated_when_the_chart_is_not_live`;
+  - `test_d_unaligned_capture_is_outdated_not_current`, which also had a teardown error.
+
+The same code passed every test on 3.11.8.
+
+**Fresh 3.13.3 run** (requested by the user and disclosed, not a silent retry; 18:13:03 → 18:34:48 UTC):
+
+| Collected | Passed | Failed | Skipped | Time | Exit |
+|---|---|---|---|---|---|
+| 3,621 | 3,619 | **1** | 1 (POSIX chmod) | 1,297.8 s | 1 |
+
+- **The one failure** is `tests/test_browser_analysis.py::test_r1_and_r2_are_never_current[R1_history-unavailable]`: the page heading timed out, and the harness captured `net::ERR_NO_BUFFER_SPACE` on `components.js`. That is the known Edge intermittent, not an application regression.
+- **Integrity:** `src/` and `tests/` were unchanged (278 files, the same hashes as the earlier runs).
+
+### 11.8.6 Remaining limitations
+
+- **Not validated on real data:** synthetic data only; no MT5 or real peer history.
+- **Earlier attempts use no peers:** a window that recovers on a retry never needed peers. A window that never completes (SKIPPED) records no peer-refined verdict.
+- **Peer reads add worker contention** at most twice per completing gap attempt. Their effect on SKIPPED rates under real dashboard load is unmeasured.
+- **Replay and HTF views:** still no peers.
+- **Instrument sessions:** instrument-specific sessions are not modelled.

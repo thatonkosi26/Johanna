@@ -5,26 +5,54 @@ from __future__ import annotations
 import logging
 import threading
 from dataclasses import asdict
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from johanna.account_intelligence import AccountIntelligenceService
 from johanna.adapters.mt5 import ServerClock
+from johanna.autonomy import decide_execution, policy_status, verify_services
+from johanna.backups import BackupManager, BackupPolicy
+from johanna.broker_monitoring import BrokerMonitoringService
 from johanna.collectors import CollectorConfig, run_configured_source
 from johanna.config import AppConfig, ConfigurationError
+from johanna.cost_gate import ProductionCostGate
+from johanna.cost_policy import CostPolicyRegistry, cost_readiness, live_broker_terms
 from johanna.data_services import CalendarService, MarketDataService, iso_utc
+from johanna.decision_cycle import (
+    CalendarDecisionSource,
+    DecisionCycleJournal,
+    DecisionCycleService,
+)
+from johanna.decision_journal import LAST_CAPTURED_DECISION, CapturingAnalysis, DecisionJournal
 from johanna.domain.execution import DisabledExecutionService
 from johanna.domain.intelligence import UnimplementedIntelligenceService
 from johanna.domain.news import UnimplementedNewsService
 from johanna.domain.risk import UnimplementedRiskService
 from johanna.domain.rules import UnimplementedRulesService
 from johanna.domain.signals import UnimplementedSignalService
+from johanna.evidence import EvidenceRegistry
 from johanna.instance_lock import InstanceLock
+from johanna.journal_store import JournalStore
 from johanna.live_market import LiveMarketService
+from johanna.market_analysis import MarketAnalysisService
+from johanna.notifications import DashboardInboxAdapter, NotificationCenter
+from johanna.operations import ReadinessEvidence
 from johanna.persistence import PREFERENCE_DEFAULTS, ApplicationStore
+from johanna.risk_service import RiskService
 from johanna.services import ServiceManager
+from johanna.shadow_evaluation import ShadowEvaluationService
+from johanna.trade_links import TradeLinkService
+from johanna.trade_logbook import TradeLogbook
+from johanna.trading_config import TradingConfigStore
 
 LOGGER = logging.getLogger("johanna.application")
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 Task = Any  # Callable[[threading.Event], None]; kept loose for test injection
 
 
@@ -48,6 +76,8 @@ class JohannaApplication:
         self.config = config
         data_dir = config.storage.data_dir
         self.store = ApplicationStore(data_dir / "johanna.sqlite3")
+        # Saved trading preferences (versioned, display only: no trading path reads them)
+        self.trading_config = TradingConfigStore(data_dir / "trading_config.sqlite3")
         self.instance_lock = InstanceLock(data_dir / "johanna.lock")
         collector_config = _collector_config(config)
         output_dir, state_dir = _collector_dirs(config, collector_config)
@@ -72,18 +102,106 @@ class JohannaApplication:
             clock=clock,
         )
         integrations = config.integrations
-        self.live_market = live_market or LiveMarketService(
-            terminal_path=integrations.mt5_terminal_path,
-            server_clock=ServerClock(
-                integrations.mt5_server_time_zone, integrations.mt5_server_time_shift_hours
+        if live_market is None:
+            # One clock callable for live data and analysis: it stamps MT5 retrieval times and
+            # supplies the T6 evaluation time, so T2's snapshot age compares like with like.
+            live_clock = _utc_now
+            live_market = LiveMarketService(
+                terminal_path=integrations.mt5_terminal_path,
+                server_clock=ServerClock(
+                    integrations.mt5_server_time_zone, integrations.mt5_server_time_shift_hours
+                ),
+                cached_bars=self._archived_bars,
+                clock=live_clock,
+            )
+        else:
+            # An injected live service (tests) keeps its own clock; analysis uses that callable.
+            live_clock = live_market._clock
+        self.live_market = live_market
+        self.market_analysis = MarketAnalysisService(self.live_market, clock=live_clock)
+        # Phase 3: read-only account and broker specifications, separate from T5/T6.
+        self.account = AccountIntelligenceService(self.live_market, clock=live_clock)
+        # Phase 4: proposed trade parameters for manual review (read-only, no execution).
+        # Phase 5 (P5.1): separate fail-closed trading journal; request-time decision capture.
+        self.journal_store = JournalStore(data_dir, clock=live_clock)
+        self.decisions = DecisionJournal(self.journal_store, clock=live_clock)
+        # P5.2: manual records of trades the user executed in MT5 (never places orders).
+        self.trades = TradeLogbook(self.journal_store, self.account, clock=live_clock)
+        # D16: the Risk Engine's cost terms come from one place only -- the cost-policy
+        # registry's current user-approved records (ProductionCostGate; fail-closed: no
+        # registry, no approval or an unreadable journal -> no terms -> UNVERIFIED).
+        self._live_clock = live_clock or _utc_now
+        self.cost_registry = CostPolicyRegistry(self.journal_store, clock=self._live_clock)
+        self.cost_gate = ProductionCostGate(
+            self.cost_registry, ready=lambda: bool(self.journal_store.ready)
+        )
+        self.risk = RiskService(
+            CapturingAnalysis(self.market_analysis, self.decisions),
+            self.account,
+            self.live_market,
+            clock=live_clock,
+            costs=self.cost_gate,
+        )
+        # P6.1: background shadow evaluation (read-only; disabled until the user enables it).
+        # Kept outside the ServiceManager: started after it and stopped before it.
+        self.shadow = ShadowEvaluationService(
+            self.journal_store,
+            self.decisions,
+            self.market_analysis,
+            self.risk,
+            self.live_market.server_clock,
+            clock=live_clock,
+        )
+        # P6.2b.2 cost-evidence registry (v5/v6 tables): created above; since D16 it is the
+        # Risk Engine's only cost source, through self.cost_gate.
+        # P6.3: read-only broker monitoring/reconciliation infrastructure. Never started here:
+        # no thread, no schedule; observe() is explicit (future separately approved activation).
+        self.monitoring = BrokerMonitoringService(
+            self.journal_store, self.live_market, clock=self._live_clock
+        )
+        # P6.4: local notification infrastructure. Local dashboard inbox only (no external
+        # delivery) and nothing calls notify() automatically in this phase.
+        self.notifications = NotificationCenter(
+            self.journal_store, (DashboardInboxAdapter(),), clock=self._live_clock
+        )
+        # P6.2b.4 (inactive foundations; schema v6 tables, registered in P6.2b.5, report
+        # not_installed on a journal still at v5):
+        # user-confirmed trade links (M-9; the confirmation endpoint answers not_activated),
+        # evidence records (C-12; nothing recorded automatically), explicit-only journal
+        # backups (M-7; policy disabled, no schedule) and reusable readiness evidence (M-8).
+        self.trade_links = TradeLinkService(self.journal_store, clock=self._live_clock)
+        self.evidence = EvidenceRegistry(self.journal_store, clock=self._live_clock)
+        self.backups = BackupManager(self.journal_store, BackupPolicy(enabled=False))
+        self.readiness_evidence = ReadinessEvidence()
+        # R-Phase 4/5: explicit, on-demand opportunity cycles and the single final-decision
+        # resolver (read-only; no loop, timer, background service or scheduler). The calendar is
+        # read through the existing adapter and cache; a provider fetch happens only inside a
+        # requested cycle and only when calendar_enabled and forex_factory_authorized are set.
+        # Persistence uses the staged schema v7 tables (not_installed on the v6 journal).
+        self.decision_cycles = DecisionCycleService(
+            self.market_analysis,
+            self.risk,
+            self.account,
+            self.live_market,
+            CalendarDecisionSource(
+                output_dir / "calendar" / "snapshots",
+                calendar_enabled=integrations.calendar_enabled,
+                forex_factory_authorized=integrations.forex_factory_authorized,
+                clock=self._live_clock,
             ),
-            cached_bars=self._archived_bars,
+            DecisionCycleJournal(self.journal_store, clock=self._live_clock),
+            clock=self._live_clock,
         )
         if services is not None:
             configured_services = [self.store, *services.services]
         else:
             configured_services = _services(
-                config, self.store, self.market_data, self.calendar, self.live_market
+                config,
+                self.store,
+                self.market_data,
+                self.calendar,
+                self.live_market,
+                self.journal_store,
             )
         self.services = ServiceManager(configured_services)
         self._started = False
@@ -108,6 +226,7 @@ class JohannaApplication:
                     self.cached_data = self.store.get_all_cached_data()
                     self.runtime_state = self.store.get_runtime_state()
                     self._started = True
+                    self.shadow.start()  # never raises; resumes only if enabled
                 except Exception:
                     self.services.stop()
                     raise
@@ -120,7 +239,10 @@ class JohannaApplication:
             if not self._started:
                 return
             try:
-                self.services.stop()
+                try:
+                    self.shadow.stop()
+                finally:
+                    self.services.stop()
             finally:
                 self._started = False
                 self.instance_lock.release()
@@ -183,6 +305,50 @@ class JohannaApplication:
         rows, error = self.market_data.read_bars()
         return [r for r in rows if r["symbol"] == pair and r["timeframe"] == timeframe], error
 
+    # -- Phase 5 decision journal (request-time capture; failures never affect responses) --
+    def capture_analysis(self, envelope: object) -> None:
+        self.decisions.capture_analysis(envelope, "analysis_request")
+
+    def risk_proposal(
+        self, symbol: str, timeframe: str, strategy_id: str = "trend_continuation"
+    ) -> dict[str, Any]:
+        """Phase 4 proposal for one strategy's candidate (default trend continuation); its risk
+        assessment is journaled against the decision captured by the analysis made inside this
+        same request."""
+        token = LAST_CAPTURED_DECISION.set(None)
+        try:
+            result = self.risk.proposal(symbol, timeframe, strategy_id)
+            self.decisions.capture_risk(result, LAST_CAPTURED_DECISION.get())
+        finally:
+            LAST_CAPTURED_DECISION.reset(token)
+        # Added after journalling (risk evidence and its fingerprint are unchanged): the central
+        # policy's decision on this proposal. A qualified strategy, the coordinator's preference
+        # and a Phase 4 approval are separate decisions and never permission to execute.
+        authorisation = result.get("strategy_authorisation") or {}
+        result["execution_permission"] = decide_execution(
+            strategy_qualified=True if result.get("setup") else None,
+            coordinator_state=authorisation.get("coordinator_state"),
+            phase4_status=result.get("status"),
+            preferences=self.preferences,
+        ).to_dict()
+        return result
+
+    def cost_readiness(self) -> dict[str, Any]:
+        """P6.2b.2: why costs are (un)verified -- read-only (Phase 3 instrument read through
+        the shared cache; no journal write, no approval)."""
+        payload = self.account.instruments()
+        live = live_broker_terms(payload) if payload.get("instruments") else {}
+        registry = (
+            self.cost_registry.history(live)
+            if self.journal_store.ready
+            else {"status": "journal_unavailable", "records": []}
+        )
+        terms, gate = self.risk.cost_snapshot()
+        report = cost_readiness(terms, self._live_clock(), payload, registry=registry)
+        report["instrument_data_status"] = payload.get("status")
+        report["cost_gate"] = gate
+        return report
+
     def health(self) -> tuple[bool, dict[str, object]]:
         """Healthy only when running, persistence is up and no service is in error."""
         return self._health(self.services.status() if self._started else {})
@@ -211,6 +377,7 @@ class JohannaApplication:
             updates["market_data"] = market["last_successful_update_utc"]
         if calendar.get("snapshot_retrieved_at_utc"):
             updates["economic_calendar"] = calendar["snapshot_retrieved_at_utc"]
+        execution = policy_status(preferences=self.preferences)
         return {
             "application": "johanna",
             "state": "running" if self._started else "stopped",
@@ -219,7 +386,10 @@ class JohannaApplication:
             "autonomous_execution_preference": self.preferences.get(
                 "autonomous_execution_enabled", False
             ),
-            "autonomous_execution_active": False,
+            # the central autonomy policy decides (johanna.autonomy); preferences are inputs that
+            # can only add denial reasons, never permission
+            "autonomous_execution_active": execution["execution_permitted"],
+            "execution_policy": execution,
             "market_monitoring_enabled": self.preferences.get("market_monitoring_enabled", True),
             "market_monitoring_state": market.get("monitoring_state", "not_configured"),
             "market_data_freshness": market.get("freshness"),
@@ -366,10 +536,12 @@ def _services(
     market_data: MarketDataService,
     calendar: CalendarService,
     live_market: LiveMarketService,
+    journal_store: JournalStore,
 ) -> list[Any]:
     integrations = config.integrations
-    return [
+    services = [
         store,
+        journal_store,  # never raises on start: a refused journal leaves the rest running
         live_market,
         market_data,
         calendar,
@@ -381,6 +553,8 @@ def _services(
         UnimplementedRiskService(),
         DisabledExecutionService(),
     ]
+    verify_services(services)  # only a refusing, disabled execution boundary may be registered
+    return services
 
 
 def _config_snapshot(config: AppConfig) -> dict[str, object]:

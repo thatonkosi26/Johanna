@@ -33,6 +33,18 @@ def _no_terminal(*args, **kwargs):
 
 
 @pytest.fixture(autouse=True)
+def _never_touch_the_canonical_replay_registry(monkeypatch, tmp_path_factory):
+    """Replay registrations and claims live only in ``CANONICAL_REGISTRY`` (under the user's
+    home). Every test gets its own isolated, initially absent location instead, so no test can
+    ever create or read a real registration. Tests that need a registry create this directory.
+    (In-process only: the command line has no override.)"""
+    import johanna.replay_registry as replay_registry
+
+    isolated = tmp_path_factory.mktemp("canonical") / "replay_registry"
+    monkeypatch.setattr(replay_registry, "CANONICAL_REGISTRY", isolated)
+
+
+@pytest.fixture(autouse=True)
 def _never_touch_a_real_mt5_terminal(monkeypatch):
     monkeypatch.setattr(live_market, "find_running_terminal", _no_terminal)
     monkeypatch.setattr(live_market, "_default_runner", lambda *args, **kwargs: _NoTerminalRunner())

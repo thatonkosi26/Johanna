@@ -38,7 +38,10 @@ from johanna.analysis.structure import find_swings, support_resistance
 from johanna.analysis.volatility import volatility_regime
 
 ANALYSIS_VERSION = 1
-SUPPORTED_TIMEFRAMES = ("H1", "H4", "D1")
+# M15 added 2026-12-03 (M15 workstream): the primary analysis timeframe, with H4 as its
+# higher-timeframe context. The T1-T6 rules and parameters are timeframe-agnostic (candle
+# counts and ATR multiples); their M15 meaning is provisional and unvalidated (no M15 history).
+SUPPORTED_TIMEFRAMES = ("M15", "H1", "H4", "D1")
 AVAILABLE, INSUFFICIENT, NOT_CONVERGED = "available", "insufficient_history", "not_converged"
 
 
@@ -126,8 +129,15 @@ def analyse_window(
     *,
     analysed_at_utc: str | None = None,
     parameters: AnalysisParameters = DEFAULT_PARAMETERS,
+    include_series: bool = False,
 ) -> dict[str, Any]:
-    """Analyse the validated window of ``snapshot`` (see module docstring)."""
+    """Analyse the validated window of ``snapshot`` (see module docstring).
+
+    ``include_series`` (default off: the output is then exactly as before) also keeps, on each
+    EMA summary, the full series this function already computes, as ``series`` =
+    ``[[t, value-or-None], ...]`` paired with the window's own open times (visualisation only;
+    no value is computed for it and nothing else changes).
+    """
     verdict = (validation.get("verdict") or {}) if isinstance(validation, Mapping) else {}
     state = verdict.get("state")
     output: dict[str, Any] = {
@@ -178,18 +188,20 @@ def analyse_window(
 
     emas = []
     for period in parameters.ema_periods:
-        emas.append(
-            _summary(
-                f"EMA{period}",
-                period,
-                ema_series(closes, period),
-                times,
-                period - 1,
-                2.0 / (period + 1),
-                tol,
-                SEED_NOTE,
-            )
+        series = ema_series(closes, period)
+        summary = _summary(
+            f"EMA{period}",
+            period,
+            series,
+            times,
+            period - 1,
+            2.0 / (period + 1),
+            tol,
+            SEED_NOTE,
         )
+        if include_series:
+            summary["series"] = [[t, v] for t, v in zip(times, series, strict=True)]
+        emas.append(summary)
     p_rsi = parameters.rsi_period
     rsi = _summary(
         f"RSI{p_rsi}", p_rsi, rsi_series(closes, p_rsi), times, p_rsi, 1.0 / p_rsi, tol, WILDER_NOTE

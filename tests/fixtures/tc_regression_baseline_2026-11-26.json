@@ -1,0 +1,5012 @@
+{
+ "format": "johanna-tc-regression-baseline",
+ "version": 1,
+ "captured_from": "pre-Day-5 source tree (no Day 5 source change applied); hashes of the source files at capture time are in the Day 5 report",
+ "note": "synthetic markets through the real analysis service (tests/test_trend_integration.py SCENARIOS); behaviour-preservation evidence, not trading evidence. One exact capture per interpreter: Python 3.12+ sums floats with compensation, so T5 level prices (and hashes of them) differ in the last digit from 3.11 on the same code.",
+ "by_python": {
+  "3.11": {
+   "python": "3.11.8",
+   "captured_at_utc": "2026-11-26T06:50:43Z",
+   "scenarios": {
+    "default_bullish_R7": {
+     "t6": {
+      "rule": "R7",
+      "outcome": "TRADE_CANDIDATE",
+      "opportunity_status": "qualified",
+      "direction": "bullish",
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "qualified",
+      "direction": "bullish",
+      "reason_codes": [],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.2622,
+       "high": 1.2622,
+       "level": 1.2622,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.23455,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-369c88eb03d56566a6e970ab",
+      "candidate_id": "cand-686392f50d829224d72e94f4",
+      "context_id": "f753eb739202bb1e773274c8b861984c6840a4e5dc34da09dbaf5d1a467dc754",
+      "contract_violations": null
+     },
+     "tc_digest": "51a3188920c160ab6cd289e932ddb19e268c68de7ac652c1a9af131824843814",
+     "others": {
+      "breakout_retest": "bf9cbb378707c63c3115f1d27e48fb13869c64656414e29045f160a29614a9b1",
+      "range_reversal": "ed5ad710c715fd73a1a77d8654acac51f8eea7c962db0f9381d064099d27a606",
+      "liquidity_sweep_reversal": "590da32c7c2ae3d5206ebfe12c78ed2e1fd806df027564e423aeadeaa42ab739"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "CANDIDATE_FOR_PHASE4_REVIEW",
+      "preferred": "trend_continuation",
+      "digest": "0782c195b34e07512b358af6f41546ec541c0694f1a0ae7a8f75ff4bfea039f6"
+     },
+     "record": {
+      "record_id": "rec-919b67de5326bebb12b8c650",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "9cd2bab10933728de090919b21834506de38e6b06f508c097f9d1e427d98e489"
+     },
+     "journal": {
+      "analysis_fingerprint": "4a932a4e62740bd8a2b17cdac4d9fa0927b443fdde07289e2d26a5778a420fc9",
+      "records_valid": true,
+      "tc_record_digest": "9cd2bab10933728de090919b21834506de38e6b06f508c097f9d1e427d98e489"
+     }
+    },
+    "default_bearish_R7": {
+     "t6": {
+      "rule": "R7",
+      "outcome": "TRADE_CANDIDATE",
+      "opportunity_status": "qualified",
+      "direction": "bearish",
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "qualified",
+      "direction": "bearish",
+      "reason_codes": [],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 0.9378,
+       "high": 0.9378,
+       "level": 0.9378000000000001,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 0.96545,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "H_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-6968579965116b24ac893df6",
+      "candidate_id": "cand-4f896e60b40f38e22b4f59df",
+      "context_id": "f26ef84ed33ffb1f590e9306b24a72ef9433bce350e362a4d708480ca28b0713",
+      "contract_violations": null
+     },
+     "tc_digest": "b94e0e61d7fdebcdd2500395232fcfc1be08021aee58cf743a2084b1cbf97743",
+     "others": {
+      "breakout_retest": "d6aaab60bcb93c10f68d1a894cc5e809973dbeae818d69af4c634e70fc63bf90",
+      "range_reversal": "2bc35151a47a4053e1a6bdb551f74edda8c5385eada022059f62d1df20440bad",
+      "liquidity_sweep_reversal": "7e5cbe468601f7a91caeed3cf150fe45a90a185a60b121c2faf54311b20a401b"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "CANDIDATE_FOR_PHASE4_REVIEW",
+      "preferred": "trend_continuation",
+      "digest": "362b8ea847a1d1811c0356a5a787d53e88a31391dce87dbc56c27d51d5505f79"
+     },
+     "record": {
+      "record_id": "rec-7a032bb98b84fea3a92be71f",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "8938e17488d3c7cde535e3b2c15739bfdcd0eb81c40d779ee80acc9778d54b99"
+     },
+     "journal": {
+      "analysis_fingerprint": "76ff71fcbfd44aebe2aa0b5fb34bb949e0f2ed2cd1ae7a55be90988d310d8c56",
+      "records_valid": true,
+      "tc_record_digest": "8938e17488d3c7cde535e3b2c15739bfdcd0eb81c40d779ee80acc9778d54b99"
+     }
+    },
+    "slow_bullish_R7": {
+     "t6": {
+      "rule": "R7",
+      "outcome": "TRADE_CANDIDATE",
+      "opportunity_status": "qualified",
+      "direction": "bullish",
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "qualified",
+      "direction": "bullish",
+      "reason_codes": [],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.1557,
+       "high": 1.1557,
+       "level": 1.1556999999999997,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.13349,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-461d41073174edaab83e6ed4",
+      "candidate_id": "cand-4783020ebe11b72094ca4f1c",
+      "context_id": "d5c488778cb1341ba1890957812d249278ace5dcd9262d4c406e9db2049b00a8",
+      "contract_violations": null
+     },
+     "tc_digest": "77ce855f8892b2ce64431029b6dcd5ae4e1741f0b81f6e4e5f9ae7d831452b54",
+     "others": {
+      "breakout_retest": "be8deca3544d388096eb62cf69c2f2f833b5ea92a2230236244c760c7535f787",
+      "range_reversal": "b22c5d67ae487e52d125e7ae6378f8632d535710e0593644f4ba205f01249bd8",
+      "liquidity_sweep_reversal": "38609330e93fae587a13b7abf0d36242ce8e7ee4debf43fbc957b06beda0d504"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "CANDIDATE_FOR_PHASE4_REVIEW",
+      "preferred": "trend_continuation",
+      "digest": "f14957c1ab781fb3849b8ca5435548fd276e4274db15c69cabb774e39210aef7"
+     },
+     "record": {
+      "record_id": "rec-0888f736924ed3d95f53869e",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "4f3319dd1f77731e389afafd64bb58bec605d1fbc13f80ccac39fc2b04d2d4e7"
+     },
+     "journal": {
+      "analysis_fingerprint": "0b73df749fa8512e6d92bb16d4279f172a6d1f672369b2ddbb22bb84473ef6b3",
+      "records_valid": true,
+      "tc_record_digest": "4f3319dd1f77731e389afafd64bb58bec605d1fbc13f80ccac39fc2b04d2d4e7"
+     }
+    },
+    "slow_bearish_R7": {
+     "t6": {
+      "rule": "R7",
+      "outcome": "TRADE_CANDIDATE",
+      "opportunity_status": "qualified",
+      "direction": "bearish",
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "qualified",
+      "direction": "bearish",
+      "reason_codes": [],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.0443,
+       "high": 1.0443,
+       "level": 1.0443,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.06651,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "H_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-651758aa9635649ff7617a88",
+      "candidate_id": "cand-7020a790844f8b570e7f05cc",
+      "context_id": "8974c340becbeba522b40cb30f04b565ce4c6a4a899f96fa644c49503c2f2bcf",
+      "contract_violations": null
+     },
+     "tc_digest": "3353c7d9533ba21685b040a31b352a71b2698c7a23dfb441274b6ecf77cc2213",
+     "others": {
+      "breakout_retest": "63b98e8927e1192b99970fd466923c38e35f4b777ddb4681e430463a3f0c247d",
+      "range_reversal": "00185ffcdb71b3b1e3d71c2ddc02a48df8e7d9ad435c1d80770a5c70f133f56e",
+      "liquidity_sweep_reversal": "d8771475c7a20f9348a08055daca999fb3ca40ecf4a5817003b44e47e2c8763d"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "CANDIDATE_FOR_PHASE4_REVIEW",
+      "preferred": "trend_continuation",
+      "digest": "94c6ea583facb9c46cbb10dd8c2c47833d0c6b6642c58e005c766066136b572e"
+     },
+     "record": {
+      "record_id": "rec-195a2095430713205b184c25",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "d33144afd8c0480263ea0da58fe3459241a78be1c36d5c2e0492e779cbba99f2"
+     },
+     "journal": {
+      "analysis_fingerprint": "bfc5ee7d5cfe0693cf8578030bab8d468fb9ab332e5fa6c85639bfb070df8d52",
+      "records_valid": true,
+      "tc_record_digest": "d33144afd8c0480263ea0da58fe3459241a78be1c36d5c2e0492e779cbba99f2"
+     }
+    },
+    "no_target_TC6": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC6_clearance"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "fail"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC6_clearance"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": null,
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.23455,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "fail"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-cf449bc575a29ce2b873568a",
+      "candidate_id": null,
+      "context_id": "84e5c1d770f8c62756aaf4f06823a6176a88c56d4ccea0aea2b554649a49b5a2",
+      "contract_violations": null
+     },
+     "tc_digest": "367d46d2d18398a6e207e118fac33542f31be8b6761e83c8949fe94fddecf6a9",
+     "others": {
+      "breakout_retest": "9344398fd2482b2373cff51e5b34c4aab167bebe9545815a886d34245620718d",
+      "range_reversal": "f9e6738e078536c37c5f474158e439ec10f8f4ff7450d4520ef8aa3b76a09c45",
+      "liquidity_sweep_reversal": "28a03d461fd89a3495db9a2fd5c8badcfd3678fa5e9945a5ed21b5667488c981"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "de7e4b0a0c4570d30ef40d906a46b545f0331222dcbad30d495099db016fc54e"
+     },
+     "record": {
+      "record_id": "rec-ea058b5e10a859777e7cdb49",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "320d3f8c0b6462ec35b1c02c01a3b415186713cfae2d1f40fc7beec7fa940200"
+     },
+     "journal": {
+      "analysis_fingerprint": "cdc1a3dcc43502302d0ca0b2c0322c8eaba9fba955ad491ceed814f7d1e77b1c",
+      "records_valid": true,
+      "tc_record_digest": "320d3f8c0b6462ec35b1c02c01a3b415186713cfae2d1f40fc7beec7fa940200"
+     }
+    },
+    "slow_no_target_TC6": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC6_clearance"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "fail"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC6_clearance"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": null,
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.13349,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "fail"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-bbf82afabb1c03038ef9e981",
+      "candidate_id": null,
+      "context_id": "95eb6bee19ad8445d8d6efdd4d6cbaebbaa77775c9e4e011f77cf83283b247d1",
+      "contract_violations": null
+     },
+     "tc_digest": "a1f0ad1ba21b53de8fd9d76c341e9fb79c90e160684ad812cba1f6f3eab0a049",
+     "others": {
+      "breakout_retest": "1f357edb857f0fa0e4c38ffffcdd0138dad12129f31fd8551ea760acf893c722",
+      "range_reversal": "29a3e359b9f5f9394226d4ad51a5433f5d7169648915a1e645dc0803e87163de",
+      "liquidity_sweep_reversal": "496f4ac59f7dd3b9360c1f678d8aad344314b3eefa75f8c55bc6f0b4e2d29c91"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "de7e4b0a0c4570d30ef40d906a46b545f0331222dcbad30d495099db016fc54e"
+     },
+     "record": {
+      "record_id": "rec-1ed81946a95d62ddb25505b9",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "b77b3f16417b3c96e7e404205cb1d4b501fbcc70dbc63654c9c610d12cad082a"
+     },
+     "journal": {
+      "analysis_fingerprint": "cdc1a3dcc43502302d0ca0b2c0322c8eaba9fba955ad491ceed814f7d1e77b1c",
+      "records_valid": true,
+      "tc_record_digest": "b77b3f16417b3c96e7e404205cb1d4b501fbcc70dbc63654c9c610d12cad082a"
+     }
+    },
+    "not_trending_TC1": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC1_regime"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC1_regime"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime transitional, not trending"
+      },
+      "selected_level": {
+       "low": 1.1557,
+       "high": 1.1557,
+       "level": 1.1556999999999997,
+       "strength": 12,
+       "latest_confirmed_at_utc": "2026-10-09T21:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.134,
+       "t": "2026-11-11T07:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-209653219053d7b596e3613b",
+      "candidate_id": null,
+      "context_id": "09e486e456e8f45168f58529357eb01ea3f10d50042acee0f4c986f26e2841c4",
+      "contract_violations": null
+     },
+     "tc_digest": "a2d3518b83c2d27dab5fe19fe4876c093200cf089eb151541ee871a4a47b530a",
+     "others": {
+      "breakout_retest": "e614e8ce0b255f8dc28ac66638487994bad4744079c408c84a9dc206bdd13505",
+      "range_reversal": "47bba2569bef6ddf8bf351f00664a2187858eee41d5a09fe20142b0e3ae035ee",
+      "liquidity_sweep_reversal": "1b7021ff0e1c639d5f65e37064f94157ef386668a81fa9589e1c09359df0340d"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "f7ee9038da8821bddae334ac923fdce876254d48729494ca64d8ce88d4ac78b1"
+     },
+     "record": {
+      "record_id": "rec-645390350155d7c2c7f3e822",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "a1ae30418291f04edc86a699e9c1a64606fbbf5840feb67db0247d938433281b"
+     },
+     "journal": {
+      "analysis_fingerprint": "c4c01e5e49092dc724b7ca0f1ddacb6c9a40d1ad9d5be6cf97aeb9dae2200f45",
+      "records_valid": true,
+      "tc_record_digest": "a1ae30418291f04edc86a699e9c1a64606fbbf5840feb67db0247d938433281b"
+     }
+    },
+    "flat_TC1_TC2_R6": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": null,
+      "failed_conditions": [
+       "TC1_regime",
+       "TC2_bias"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": null,
+      "reason_codes": [
+       "TC1_regime",
+       "TC2_bias"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime ranging, not trending"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "not_applicable"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "not_applicable"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-351ca5665bc9a319af8e8aa1",
+      "candidate_id": null,
+      "context_id": "a404e8a54807d0c98395318d41b219986d099f160601d8c24d5c87600a97d725",
+      "contract_violations": null
+     },
+     "tc_digest": "466ee1e0916cbc84ffca37ce6662db633d6f5db0bbb9789d92c346709fd50b45",
+     "others": {
+      "breakout_retest": "2ae0e5c505c6224c84e98b48711bd3bf27af50617d67873b9ea0fab7dedcc58c",
+      "range_reversal": "e432cf61e6cb5928dfd396f00086465f3a790819e9889c05964ce1124bcc394d",
+      "liquidity_sweep_reversal": "8f8e6f6eb0d12c83479108099630b7feece79bb7198443be98e0a9f7795b95e9"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_qualified",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "2e7e406a08f1e3b749176667fabfd872b300ec36b639e158fc967a4ac7c15518"
+     },
+     "record": {
+      "record_id": "rec-f5876d8e8ef34db47f7598df",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "7d4df14dd420bda882943c60789121280cd8728ef9bf59a97616a31355ca3493"
+     },
+     "journal": {
+      "analysis_fingerprint": "1154e31b20be2148477144f4aa8f8b1974cfc706bae6f364a9aec04bc66a0a77",
+      "records_valid": true,
+      "tc_record_digest": "7d4df14dd420bda882943c60789121280cd8728ef9bf59a97616a31355ca3493"
+     }
+    },
+    "flat_TC1_TC2_R4": {
+     "t6": {
+      "rule": "R4",
+      "outcome": "NO_TRADE",
+      "opportunity_status": "not_qualified",
+      "direction": null,
+      "failed_conditions": [
+       "TC1_regime",
+       "TC2_bias"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": null,
+      "reason_codes": [
+       "TC1_regime",
+       "TC2_bias"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime transitional, not trending"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "not_applicable"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "not_applicable"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-53344e561ef6fe4a4a577a8c",
+      "candidate_id": null,
+      "context_id": "dbe3751377682493944159ca5eba4ade09cd00347b1038074e5c857748eababc",
+      "contract_violations": null
+     },
+     "tc_digest": "e2cd60907f24f2538156b86050c19070f6ff01d0d155e72733cd5e1b7c8c5ec3",
+     "others": {
+      "breakout_retest": "d58b256c70d02383494126f8a4b9994a139bdb98bcad4fc3b33717f25c18d2b7",
+      "range_reversal": "91fa3487783cb30de6e101a55f507438d8805b1fd3a6d1499391e4513115238f",
+      "liquidity_sweep_reversal": "66dc43ebb9cb8f4451ee516c79267c6cd7e9d96fdf69231776ed442a2e6a9fa4"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "f8a11050d3eb6c5766bd82e79b97b3cfb21998fe6684445d1212903baeae5ae3"
+     },
+     "record": {
+      "record_id": "rec-5672bbfcf0bbc71b552ce6f3",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "5258553ee686add43561f686511c968d8ef14165852dfc696927c0ae8065ba72"
+     },
+     "journal": {
+      "analysis_fingerprint": "cc525d53cf3ec6fd67b104a2b14849c0ff770e4fdd05a080760153fa7ddce4e5",
+      "records_valid": true,
+      "tc_record_digest": "5258553ee686add43561f686511c968d8ef14165852dfc696927c0ae8065ba72"
+     }
+    },
+    "bias_TC2_R4": {
+     "t6": {
+      "rule": "R4",
+      "outcome": "NO_TRADE",
+      "opportunity_status": "not_qualified",
+      "direction": null,
+      "failed_conditions": [
+       "TC2_bias"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": null,
+      "reason_codes": [
+       "TC2_bias"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "not_applicable"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "not_applicable"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-c29b4051c27eb1969450bc62",
+      "candidate_id": null,
+      "context_id": "78347e87010eb35b1b0ce0319cda802fb88f535a3486495cea51d307d48f4249",
+      "contract_violations": null
+     },
+     "tc_digest": "62a33368e86d66ab9945f9d0af9e2c4ddc245ffb42498f36ec81644b13febc4e",
+     "others": {
+      "breakout_retest": "7172bd183f2a2554b90b57e48d44dbfe6774527c2944851f52368d72d1395982",
+      "range_reversal": "0a99902087bb434933850ae859bf89bcaa5141316aaffef393cd20a9d7c6d968",
+      "liquidity_sweep_reversal": "e96a38dad697afc0862e3790ffa4f15eecb7d31f7319195802aa9ac63f4a6c3d"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "6f3584949f1135d050b66eab5393b1c974ccaa1c39ca18da6a1786193e30823a"
+     },
+     "record": {
+      "record_id": "rec-16696edad65a2e366b674625",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "492655829f16be1f157d628bafa31d9a550b18c6631bd53d19bf672c65075b69"
+     },
+     "journal": {
+      "analysis_fingerprint": "d2e15ec66b4c79d1f2ccc7d9dbe5ec98078acb18b01c569a91ec1da77ec20a95",
+      "records_valid": true,
+      "tc_record_digest": "492655829f16be1f157d628bafa31d9a550b18c6631bd53d19bf672c65075b69"
+     }
+    },
+    "pullback_TC4": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC4_pullback"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC4_pullback"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.15512,
+       "high": 1.1552,
+       "level": 1.15516,
+       "strength": 2,
+       "latest_confirmed_at_utc": "2026-10-12T02:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.1327,
+       "t": "2026-11-10T02:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [
+       "momentum_overbought",
+       "trend_strength_extended"
+      ],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-df6f2c6d6ab8eb6492bbc972",
+      "candidate_id": null,
+      "context_id": "61355aba210820033de89267920891e01b7c31b8d9a85d1aaed3c495ad912ac0",
+      "contract_violations": null
+     },
+     "tc_digest": "fa11a0d7199f3f0996bca9ca6fd3e92dd69f10e332c22b20811cdbbcd9308311",
+     "others": {
+      "breakout_retest": "1336c2d758267b6831ed077d3f0ebb7c766e037f203a71b276c1303f5343b40f",
+      "range_reversal": "4878b6b7fd23eb3d016ab4fe1db4b13266a9700c92e9b0ee18cfc777f1b20226",
+      "liquidity_sweep_reversal": "440bdccda139a1c54bfbeebb620a3409d9a36a96b8e0bf14d547d666058335f0"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "4a7025d2cdd5fb05d2d88abbac176c5f0304fe77930a04f30212b3a21a89a789"
+     },
+     "record": {
+      "record_id": "rec-43d602050ff61dfd26107ac3",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "c2181e7af866bab8f6cce9d472098d62f25827851b497a9b27dcf344fc7120e6"
+     },
+     "journal": {
+      "analysis_fingerprint": "c782a9aca05a3d1cb2aa7daca793b71b423c005b9b46e4d6950d662405137ace",
+      "records_valid": true,
+      "tc_record_digest": "c2181e7af866bab8f6cce9d472098d62f25827851b497a9b27dcf344fc7120e6"
+     }
+    },
+    "resumption_TC5": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC5_resumption"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "fail"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC5_resumption"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.1572,
+       "high": 1.1572,
+       "level": 1.1572,
+       "strength": 2,
+       "latest_confirmed_at_utc": "2026-10-08T21:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.13127,
+       "t": "2026-11-10T06:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "fail"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [
+       "trend_strength_extended"
+      ],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-54238b2652fd74803f2ee000",
+      "candidate_id": null,
+      "context_id": "ffe4e101fb72375ce9711308f2237e5dbd921784e8c92160e2b8235b04ee51ce",
+      "contract_violations": null
+     },
+     "tc_digest": "f13b6f5013a9e95943ebc8fe89eb8d0b0416e489b5eb778bfdd58bb949694d73",
+     "others": {
+      "breakout_retest": "95df673bce9c27eda47212598c52113ca900aab716bfddebc805aa319061f94c",
+      "range_reversal": "5a916ada513d76fd454c49bf10150bb7c0f70dc587f5e15242c2fb05af393f2e",
+      "liquidity_sweep_reversal": "d462d8cde4341f3f4ff53860ed4a80c012d3b92c5034b4ab4255bfcb5c0656d1"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "2736f8f8bbce8f32579a83f7521832b23b4d4ae3081d9f1e0cc3e883f1709c28"
+     },
+     "record": {
+      "record_id": "rec-4b89dfa73f9f5c1b0f82f815",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "86c7bd755f4e45cf2de06ef8e7daf66de6dc2ce5a31bd9b5d5ae67b8ce699e21"
+     },
+     "journal": {
+      "analysis_fingerprint": "3366b8859d6667f3a12534eb076ef921378d020261f598289e4d542c71fa213f",
+      "records_valid": true,
+      "tc_record_digest": "86c7bd755f4e45cf2de06ef8e7daf66de6dc2ce5a31bd9b5d5ae67b8ce699e21"
+     }
+    },
+    "veto_V1": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC1_regime"
+      ],
+      "triggered_vetoes": [
+       "V1_ema50_structure_break"
+      ],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC1_regime",
+       "V1_ema50_structure_break"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime transitional, not trending"
+      },
+      "selected_level": {
+       "low": 1.1572,
+       "high": 1.1572,
+       "level": 1.1571999999999998,
+       "strength": 12,
+       "latest_confirmed_at_utc": "2026-10-09T21:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.1325,
+       "t": "2026-11-11T07:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "fail"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-13e53ac7238b295e46105b0c",
+      "candidate_id": null,
+      "context_id": "d268e316a666e8da22e85761e3fad075d4dab9ce9eb4e4182296f120053bfd44",
+      "contract_violations": null
+     },
+     "tc_digest": "2be325e750ba0b153013df12ad78f8160d9afc882eec3a544a8f550581902ab3",
+     "others": {
+      "breakout_retest": "5e5a4fafae0f701a36af94d5c9ee4eca8f6a27feefbe2a74d8d5a104d1bff3b0",
+      "range_reversal": "bfe1af35ee9721f99401c6b5bf6bdf18263e4a09604f0c558995a94898101da8",
+      "liquidity_sweep_reversal": "ae6e81dc8a7921c6fd915958aba994e440e52a8d4d9c3b788865edf72602a6b6"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "c3ce94ea30cdfb9eade02be35d42e6921ec2b067e1c6e15131f208fcd0c13505"
+     },
+     "record": {
+      "record_id": "rec-c6e5e97dc83e926958849f2d",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "c3daea19c05bd4e28d092f62090cd9f6c2ab3578edf7f0462eab610e59793a4f"
+     },
+     "journal": {
+      "analysis_fingerprint": "380b90e5af5c875d0776a30ad543c0ce8be53e3ec8b4bd1f1456edfff72783ba",
+      "records_valid": true,
+      "tc_record_digest": "c3daea19c05bd4e28d092f62090cd9f6c2ab3578edf7f0462eab610e59793a4f"
+     }
+    },
+    "veto_V1_bearish": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bearish",
+      "failed_conditions": [
+       "TC1_regime"
+      ],
+      "triggered_vetoes": [
+       "V1_ema50_structure_break"
+      ],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bearish",
+      "reason_codes": [
+       "TC1_regime",
+       "V1_ema50_structure_break"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime transitional, not trending"
+      },
+      "selected_level": {
+       "low": 1.0428,
+       "high": 1.0428,
+       "level": 1.0428,
+       "strength": 12,
+       "latest_confirmed_at_utc": "2026-10-09T21:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.0675,
+       "t": "2026-11-11T07:00:00Z",
+       "detail": "H_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "fail"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-ccd132b21eeeb41a0edc74c6",
+      "candidate_id": null,
+      "context_id": "93ea925c987f2a100064c991cf9dba7afe127182387370d2ac899a3649caa48e",
+      "contract_violations": null
+     },
+     "tc_digest": "3efb912eb53a8ab63452a077a2cf8d09ce2ec772bd68548cada20c8d42336c24",
+     "others": {
+      "breakout_retest": "d225c347b255ffae0873d727b7332fcbbab2fd5f82d82ae45f6766e7c3cc06ac",
+      "range_reversal": "1604b2ee34ce7de4b68c7e5c2e644123c0f71e49b3ee630ae420aac671f90b26",
+      "liquidity_sweep_reversal": "ec1534743f6fe580f68cb54b32135b9ffd7e280834ca778a90f7c0370fca9f37"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "df8004b4a2b3f19b518a4dfd6ecb792a164aa8afa3799e392997ae5b68c5f714"
+     },
+     "record": {
+      "record_id": "rec-2390682df8685d631e1a2d3f",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "12ea8575899c8bc1cbb9ce8ace446f31d1fbe9ec6efe02147bb518ea5687e1d8"
+     },
+     "journal": {
+      "analysis_fingerprint": "96d9b24298df94e6c528abe3d6079c2bd2bf4a530746ef25bee2e0fa87b65c20",
+      "records_valid": true,
+      "tc_record_digest": "12ea8575899c8bc1cbb9ce8ace446f31d1fbe9ec6efe02147bb518ea5687e1d8"
+     }
+    },
+    "veto_V2_R4": {
+     "t6": {
+      "rule": "R4",
+      "outcome": "NO_TRADE",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC4_pullback"
+      ],
+      "triggered_vetoes": [
+       "V2_swing_context_conflict"
+      ],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC4_pullback",
+       "V2_swing_context_conflict"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.2607,
+       "high": 1.2607,
+       "level": 1.2607,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.1318,
+       "t": "2026-10-12T00:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "fail"
+       ]
+      ],
+      "cautions": [
+       "momentum_overbought",
+       "trend_strength_extended"
+      ],
+      "invalidation_state": "invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-74507051578085afda5f4154",
+      "candidate_id": null,
+      "context_id": "ced095239978534fccb1ef1c8c1a80f39c18cfe2d57a7c31df92e3033deefe0b",
+      "contract_violations": null
+     },
+     "tc_digest": "0aca1f9ac156e6da57285b51c917588f2d8c53467284c84abcb8760dad8fc2ba",
+     "others": {
+      "breakout_retest": "0475a127988704e1bd725fb999b4cc53aad8293e78c580ba47b9c234a71e2f02",
+      "range_reversal": "2f1e57a1e3cfeb5ff025e2f89a702de056ce40593da584451bb88301fd463c62",
+      "liquidity_sweep_reversal": "eacdbf78af8b04ce7de45d5bce048fe152db15d2af40260f954a877fca3d7780"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "5dd883184cdf525f0461ca62b9c24604138a3dbc595d5305091957efa5ab4775"
+     },
+     "record": {
+      "record_id": "rec-989988b0d5574265c78bf75e",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "59d0a78cfbdd45cbf8a5b62eef1ceea3321ac852f11582015916775b208c2343"
+     },
+     "journal": {
+      "analysis_fingerprint": "bbe2ca0b94538f60e9a8e28f07b6b3b39ba794c6af9059f2468c06346a2d445f",
+      "records_valid": true,
+      "tc_record_digest": "59d0a78cfbdd45cbf8a5b62eef1ceea3321ac852f11582015916775b208c2343"
+     }
+    },
+    "t6_not_evaluable_R5": {
+     "t6": {
+      "rule": "R5",
+      "outcome": "NO_TRADE",
+      "opportunity_status": "not_evaluable",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC4_pullback"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "unavailable"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_evaluable",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC4_pullback"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "unavailable"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "not_applicable"
+       ]
+      ],
+      "cautions": [
+       "momentum_overbought",
+       "trend_strength_extended"
+      ],
+      "invalidation_state": "not_assessed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-62310c6a85d612b67e4a4956",
+      "candidate_id": null,
+      "context_id": "45ecc3535878c4b22411699d8fe785472b0c9bd4968640913aea6608c81c4f60",
+      "contract_violations": null
+     },
+     "tc_digest": "95374f2a2a24454ccb4cd66a0d2391c75d4050826c5244c31f820ccce3d07ddf",
+     "others": {
+      "breakout_retest": "56f2819fd40f6da6c1a30809228d130933106ee1ef47bd8ca5ba747e7a3e0712",
+      "range_reversal": "323897afd4f76fb8fd4a51cb6894371b37a1546c72ac36fe80c0568cf52f1f52",
+      "liquidity_sweep_reversal": "a7f9c69a87e14669816837f50d58655cdd124476b8b516ffe70a71db12af79d2"
+     },
+     "others_status": {
+      "breakout_retest": "not_evaluable",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_evaluable"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "def08aee2f52df75ef170265618fa999437f17644a539804d91ffdff804309f2"
+     },
+     "record": {
+      "record_id": "rec-78d48f7f06cca169ac9917e8",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "4633126985416f03b114a08d5488c5436427f61eb4784c3f97e8de8ffec8596e"
+     },
+     "journal": {
+      "analysis_fingerprint": "7580e9211d3fc453503c0e2d1ab5b4821cb2b17ec92f408e62b5e8f9435962b7",
+      "records_valid": true,
+      "tc_record_digest": "4633126985416f03b114a08d5488c5436427f61eb4784c3f97e8de8ffec8596e"
+     }
+    },
+    "stale_window_refused": {
+     "t6": {
+      "rule": "R1",
+      "outcome": "NO_TRADE",
+      "opportunity_status": null,
+      "direction": null,
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_evaluable",
+      "direction": null,
+      "reason_codes": [
+       "tc_input_unavailable"
+      ],
+      "applicability": {
+       "applicable": null,
+       "reason": "the T6 data gate refused this window (R1)"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [],
+      "cautions": [],
+      "invalidation_state": "not_assessed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": null,
+      "evaluation_id": "eval-7e85e2decb3bef2286382c67",
+      "candidate_id": null,
+      "context_id": "678a61a12ee7c1db271d4962d29d0abab979dc3c7ab0dbb534e12ccd7746de4c",
+      "contract_violations": null
+     },
+     "tc_digest": "72cb3613a691fd715347d92eab14a04220560f98ddd2375ec5d166d8213b1104",
+     "others": {
+      "breakout_retest": "d65e70deb9d8276c2aed2179b5f8f078c128dcd7f1f4582ac903ab265fe46236",
+      "range_reversal": "c15c313a015ed074527cb638d0eef43d1b027bb2e3ab6d5814d82c59fc7e7b93",
+      "liquidity_sweep_reversal": "535fe1e584f8ab22111cdf73963fffed993ae495a41e4a9a6acf6d2531dddb78"
+     },
+     "others_status": {
+      "breakout_retest": "not_evaluable",
+      "range_reversal": "not_evaluable",
+      "liquidity_sweep_reversal": "not_evaluable"
+     },
+     "coordination": {
+      "final_state": "NOT_EVALUABLE",
+      "preferred": null,
+      "digest": "6cf334a1d8108fc3cbb6686c4922688204532f37597c9379e2a8300194cd747a"
+     },
+     "record": {
+      "record_id": "rec-c5c5e5ccb7135f2f74cac3ed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "a03aeecd5bcde7ca53a13f37285fe88ce0315a9c27b6f767952db3c3a776ab14"
+     },
+     "journal": {
+      "analysis_fingerprint": "c7c61f66ae29a4ace481c91a5679be84e745e0181626a8f877ab071f53d54d0d",
+      "records_valid": true,
+      "tc_record_digest": "a03aeecd5bcde7ca53a13f37285fe88ce0315a9c27b6f767952db3c3a776ab14"
+     }
+    }
+   }
+  },
+  "3.13": {
+   "python": "3.13.3",
+   "captured_at_utc": "2026-11-26T06:50:36Z",
+   "scenarios": {
+    "default_bullish_R7": {
+     "t6": {
+      "rule": "R7",
+      "outcome": "TRADE_CANDIDATE",
+      "opportunity_status": "qualified",
+      "direction": "bullish",
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "qualified",
+      "direction": "bullish",
+      "reason_codes": [],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.2622,
+       "high": 1.2622,
+       "level": 1.2622,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.23455,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-38a0fc565372f734d261612a",
+      "candidate_id": "cand-d532f1a68a4a6666e6d584e7",
+      "context_id": "27f15c2584f22c1a57cf66035ad8c98f2b4bbd51de2d250911d96fa121563d09",
+      "contract_violations": null
+     },
+     "tc_digest": "5e12e9dbf73c0e2ca1ad7a1cf7c96ba6828cfc3ead24713ad65f4a953d4eaad1",
+     "others": {
+      "breakout_retest": "6204c765c1c80222a89f6146549d8a35f4e78acb94796171e546e338f337a0ae",
+      "range_reversal": "128c976e0873ba99765fc5b02651c16143a4d592e817fee521827c49b68d322d",
+      "liquidity_sweep_reversal": "fe112b233d91c8e0d5c0e3911a703f6885bb2a794b87c4bc4d3859aaf5a58c97"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "CANDIDATE_FOR_PHASE4_REVIEW",
+      "preferred": "trend_continuation",
+      "digest": "0782c195b34e07512b358af6f41546ec541c0694f1a0ae7a8f75ff4bfea039f6"
+     },
+     "record": {
+      "record_id": "rec-804e71f29f0a2123ba681696",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "36dd80d94b3d203e7d2855c9a8868ccdbe63d80fd19918f4ec75368cfe86a5ed"
+     },
+     "journal": {
+      "analysis_fingerprint": "4a932a4e62740bd8a2b17cdac4d9fa0927b443fdde07289e2d26a5778a420fc9",
+      "records_valid": true,
+      "tc_record_digest": "36dd80d94b3d203e7d2855c9a8868ccdbe63d80fd19918f4ec75368cfe86a5ed"
+     }
+    },
+    "default_bearish_R7": {
+     "t6": {
+      "rule": "R7",
+      "outcome": "TRADE_CANDIDATE",
+      "opportunity_status": "qualified",
+      "direction": "bearish",
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "qualified",
+      "direction": "bearish",
+      "reason_codes": [],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 0.9378,
+       "high": 0.9378,
+       "level": 0.9377999999999999,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 0.96545,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "H_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-2d0dfa007e28ccdffacc6bef",
+      "candidate_id": "cand-26bdaa3f783e3afc5ccf4b35",
+      "context_id": "5be669cd7c292db327e0b38595839e970cde082651aec6fcf6da917bb09befb0",
+      "contract_violations": null
+     },
+     "tc_digest": "8dc70ec726086d0aba4440f8242847f4807bc738b0ae5cfe537c5478d1775b2c",
+     "others": {
+      "breakout_retest": "dc0050e49dc729916a2551f2208c07548256c6c2362860c690901b04fc91187d",
+      "range_reversal": "b8b012548d4ce23c1ddfae359aa7ce0df03b856307c6cb306051e295c429ca1a",
+      "liquidity_sweep_reversal": "853be5dc6d6465569cde44f67127ea68189c0bb09dd4195baa426cb580c51891"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "CANDIDATE_FOR_PHASE4_REVIEW",
+      "preferred": "trend_continuation",
+      "digest": "362b8ea847a1d1811c0356a5a787d53e88a31391dce87dbc56c27d51d5505f79"
+     },
+     "record": {
+      "record_id": "rec-4efc51e8582c7bc42dcaeb87",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "62d2aa5ee11374f4b954c2cf509ba838f26bd9fcd7248279f9e82b9efde7a9ee"
+     },
+     "journal": {
+      "analysis_fingerprint": "76ff71fcbfd44aebe2aa0b5fb34bb949e0f2ed2cd1ae7a55be90988d310d8c56",
+      "records_valid": true,
+      "tc_record_digest": "62d2aa5ee11374f4b954c2cf509ba838f26bd9fcd7248279f9e82b9efde7a9ee"
+     }
+    },
+    "slow_bullish_R7": {
+     "t6": {
+      "rule": "R7",
+      "outcome": "TRADE_CANDIDATE",
+      "opportunity_status": "qualified",
+      "direction": "bullish",
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "qualified",
+      "direction": "bullish",
+      "reason_codes": [],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.1557,
+       "high": 1.1557,
+       "level": 1.1557,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.13349,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-1011a76b1ec9d8cbcabcf43d",
+      "candidate_id": "cand-0ec3b1d1eff788c2957038f7",
+      "context_id": "07fd47f9d3e3cd595f331ff3b8e037db939102ee6f7625507d1ce978191531d4",
+      "contract_violations": null
+     },
+     "tc_digest": "fef68d5b7aa7b28cdde3eac3949e5187b7d5825e5114c46f074acfcc220cfc74",
+     "others": {
+      "breakout_retest": "8dd93d359f0e77eb25a0eb71ca56c8478b7c4b175f84a63ea681270e5700c17a",
+      "range_reversal": "c9cb5e1803c3a7dd5195fe30754b4f04fff5240c8467c8a9194e87d639a6af91",
+      "liquidity_sweep_reversal": "f39cca1ea828b2c141bf2d865fc2064af4619961aa98e5e56a1daaad511df223"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "CANDIDATE_FOR_PHASE4_REVIEW",
+      "preferred": "trend_continuation",
+      "digest": "f14957c1ab781fb3849b8ca5435548fd276e4274db15c69cabb774e39210aef7"
+     },
+     "record": {
+      "record_id": "rec-5acd0ae7df4536555a84b231",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "44ec668eda6a60f4d6215320eb92238d1e36e8b5ffa27970f7401e95974f3572"
+     },
+     "journal": {
+      "analysis_fingerprint": "0b73df749fa8512e6d92bb16d4279f172a6d1f672369b2ddbb22bb84473ef6b3",
+      "records_valid": true,
+      "tc_record_digest": "44ec668eda6a60f4d6215320eb92238d1e36e8b5ffa27970f7401e95974f3572"
+     }
+    },
+    "slow_bearish_R7": {
+     "t6": {
+      "rule": "R7",
+      "outcome": "TRADE_CANDIDATE",
+      "opportunity_status": "qualified",
+      "direction": "bearish",
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "qualified",
+      "direction": "bearish",
+      "reason_codes": [],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.0443,
+       "high": 1.0443,
+       "level": 1.0443,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.06651,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "H_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-651758aa9635649ff7617a88",
+      "candidate_id": "cand-7020a790844f8b570e7f05cc",
+      "context_id": "8974c340becbeba522b40cb30f04b565ce4c6a4a899f96fa644c49503c2f2bcf",
+      "contract_violations": null
+     },
+     "tc_digest": "3353c7d9533ba21685b040a31b352a71b2698c7a23dfb441274b6ecf77cc2213",
+     "others": {
+      "breakout_retest": "63b98e8927e1192b99970fd466923c38e35f4b777ddb4681e430463a3f0c247d",
+      "range_reversal": "00185ffcdb71b3b1e3d71c2ddc02a48df8e7d9ad435c1d80770a5c70f133f56e",
+      "liquidity_sweep_reversal": "d8771475c7a20f9348a08055daca999fb3ca40ecf4a5817003b44e47e2c8763d"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "CANDIDATE_FOR_PHASE4_REVIEW",
+      "preferred": "trend_continuation",
+      "digest": "94c6ea583facb9c46cbb10dd8c2c47833d0c6b6642c58e005c766066136b572e"
+     },
+     "record": {
+      "record_id": "rec-195a2095430713205b184c25",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "d33144afd8c0480263ea0da58fe3459241a78be1c36d5c2e0492e779cbba99f2"
+     },
+     "journal": {
+      "analysis_fingerprint": "bfc5ee7d5cfe0693cf8578030bab8d468fb9ab332e5fa6c85639bfb070df8d52",
+      "records_valid": true,
+      "tc_record_digest": "d33144afd8c0480263ea0da58fe3459241a78be1c36d5c2e0492e779cbba99f2"
+     }
+    },
+    "no_target_TC6": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC6_clearance"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "fail"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC6_clearance"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": null,
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.23455,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "fail"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-cf449bc575a29ce2b873568a",
+      "candidate_id": null,
+      "context_id": "84e5c1d770f8c62756aaf4f06823a6176a88c56d4ccea0aea2b554649a49b5a2",
+      "contract_violations": null
+     },
+     "tc_digest": "367d46d2d18398a6e207e118fac33542f31be8b6761e83c8949fe94fddecf6a9",
+     "others": {
+      "breakout_retest": "9344398fd2482b2373cff51e5b34c4aab167bebe9545815a886d34245620718d",
+      "range_reversal": "f9e6738e078536c37c5f474158e439ec10f8f4ff7450d4520ef8aa3b76a09c45",
+      "liquidity_sweep_reversal": "28a03d461fd89a3495db9a2fd5c8badcfd3678fa5e9945a5ed21b5667488c981"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "de7e4b0a0c4570d30ef40d906a46b545f0331222dcbad30d495099db016fc54e"
+     },
+     "record": {
+      "record_id": "rec-ea058b5e10a859777e7cdb49",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "320d3f8c0b6462ec35b1c02c01a3b415186713cfae2d1f40fc7beec7fa940200"
+     },
+     "journal": {
+      "analysis_fingerprint": "cdc1a3dcc43502302d0ca0b2c0322c8eaba9fba955ad491ceed814f7d1e77b1c",
+      "records_valid": true,
+      "tc_record_digest": "320d3f8c0b6462ec35b1c02c01a3b415186713cfae2d1f40fc7beec7fa940200"
+     }
+    },
+    "slow_no_target_TC6": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC6_clearance"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "fail"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC6_clearance"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": null,
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.13349,
+       "t": "2026-11-10T20:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "fail"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-bbf82afabb1c03038ef9e981",
+      "candidate_id": null,
+      "context_id": "95eb6bee19ad8445d8d6efdd4d6cbaebbaa77775c9e4e011f77cf83283b247d1",
+      "contract_violations": null
+     },
+     "tc_digest": "a1f0ad1ba21b53de8fd9d76c341e9fb79c90e160684ad812cba1f6f3eab0a049",
+     "others": {
+      "breakout_retest": "1f357edb857f0fa0e4c38ffffcdd0138dad12129f31fd8551ea760acf893c722",
+      "range_reversal": "29a3e359b9f5f9394226d4ad51a5433f5d7169648915a1e645dc0803e87163de",
+      "liquidity_sweep_reversal": "496f4ac59f7dd3b9360c1f678d8aad344314b3eefa75f8c55bc6f0b4e2d29c91"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "de7e4b0a0c4570d30ef40d906a46b545f0331222dcbad30d495099db016fc54e"
+     },
+     "record": {
+      "record_id": "rec-1ed81946a95d62ddb25505b9",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "b77b3f16417b3c96e7e404205cb1d4b501fbcc70dbc63654c9c610d12cad082a"
+     },
+     "journal": {
+      "analysis_fingerprint": "cdc1a3dcc43502302d0ca0b2c0322c8eaba9fba955ad491ceed814f7d1e77b1c",
+      "records_valid": true,
+      "tc_record_digest": "b77b3f16417b3c96e7e404205cb1d4b501fbcc70dbc63654c9c610d12cad082a"
+     }
+    },
+    "not_trending_TC1": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC1_regime"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC1_regime"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime transitional, not trending"
+      },
+      "selected_level": {
+       "low": 1.1557,
+       "high": 1.1557,
+       "level": 1.1557,
+       "strength": 12,
+       "latest_confirmed_at_utc": "2026-10-09T21:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.134,
+       "t": "2026-11-11T07:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-5d77252255b0c5a8016e1086",
+      "candidate_id": null,
+      "context_id": "ae66f07decc2f6a8831e68664f14372dfb280270b26c7051f2dbf030b6cee6d6",
+      "contract_violations": null
+     },
+     "tc_digest": "1a18b6ee1c266479f21cce1ced595d2ffc5af5aa7c03b3b806b5f996bd7d7576",
+     "others": {
+      "breakout_retest": "9644616edf1918ac4e4185b8ac5f84b7de33f60241951261a51ce64824addb9f",
+      "range_reversal": "a13c0f00248c733400230cb6d1b8049b5601e49049a27806d14a84687b7f23d8",
+      "liquidity_sweep_reversal": "683eeec196f8260f73bc88c5b490a9996d47b43bb9cd894637d8c2292699adb3"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "f7ee9038da8821bddae334ac923fdce876254d48729494ca64d8ce88d4ac78b1"
+     },
+     "record": {
+      "record_id": "rec-56ad7844b5577339f503ceaf",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "fabdf63724a9c48efbc26a436b8af5103a5dabc5a33e0094fa2ddab9e4cae82b"
+     },
+     "journal": {
+      "analysis_fingerprint": "c4c01e5e49092dc724b7ca0f1ddacb6c9a40d1ad9d5be6cf97aeb9dae2200f45",
+      "records_valid": true,
+      "tc_record_digest": "fabdf63724a9c48efbc26a436b8af5103a5dabc5a33e0094fa2ddab9e4cae82b"
+     }
+    },
+    "flat_TC1_TC2_R6": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": null,
+      "failed_conditions": [
+       "TC1_regime",
+       "TC2_bias"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": null,
+      "reason_codes": [
+       "TC1_regime",
+       "TC2_bias"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime ranging, not trending"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "not_applicable"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "not_applicable"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-c2db3ffa4403f232f221ea5b",
+      "candidate_id": null,
+      "context_id": "7b9471f2fca29e4239890140740f05061c77704cdeda1b4f9a27de8019b39c06",
+      "contract_violations": null
+     },
+     "tc_digest": "a1a28737a4f03f92d3b65ab3d682f65a3709b68125e7a5164011d4822c56ada1",
+     "others": {
+      "breakout_retest": "e23dbb02a8b46b010f9e14e281d1ffafb86974ace7d9d09a9582c631b0c2ec46",
+      "range_reversal": "eb8655945def7dd416b723a17892ff1f0b1f7390759d42a89d1d20ff87afc886",
+      "liquidity_sweep_reversal": "77850d773b4d8ff6ca3f6d610557941f5f9fdd5ada2ee810a01914181644bcdc"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_qualified",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "2e7e406a08f1e3b749176667fabfd872b300ec36b639e158fc967a4ac7c15518"
+     },
+     "record": {
+      "record_id": "rec-cbea26303b10f469172a774c",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "91a650e5e8fceef0ec72358893413ec086f4a4c0169f501b2d9469377b449adb"
+     },
+     "journal": {
+      "analysis_fingerprint": "1154e31b20be2148477144f4aa8f8b1974cfc706bae6f364a9aec04bc66a0a77",
+      "records_valid": true,
+      "tc_record_digest": "91a650e5e8fceef0ec72358893413ec086f4a4c0169f501b2d9469377b449adb"
+     }
+    },
+    "flat_TC1_TC2_R4": {
+     "t6": {
+      "rule": "R4",
+      "outcome": "NO_TRADE",
+      "opportunity_status": "not_qualified",
+      "direction": null,
+      "failed_conditions": [
+       "TC1_regime",
+       "TC2_bias"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": null,
+      "reason_codes": [
+       "TC1_regime",
+       "TC2_bias"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime transitional, not trending"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "not_applicable"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "not_applicable"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-8edd4e1cbc4f7fdbda80c455",
+      "candidate_id": null,
+      "context_id": "723b79dba3ffa617ca4b5196006f3ef56ab4114d8343f4920fcae3c05a6efad4",
+      "contract_violations": null
+     },
+     "tc_digest": "c048254959284cfeb074a4ac55f5e22ccdbdd7e81d1df093fea7b3ae85dbe273",
+     "others": {
+      "breakout_retest": "809a0267fd695b5d1e2c7e6888595c1c2b6c564db371e3316dacdab78e384be5",
+      "range_reversal": "3d6f462556cc3c98006c40485c7379c332bd5b7f7669ed621f6068f9f60690fe",
+      "liquidity_sweep_reversal": "afc751f980ce2de0271766acc08cc5b06584347ccbdd9e597c158602ba1dc43d"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "f8a11050d3eb6c5766bd82e79b97b3cfb21998fe6684445d1212903baeae5ae3"
+     },
+     "record": {
+      "record_id": "rec-4aec93c5d3b14f03151c6ee8",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "ee6ef5779f3fee38ea5c602277ba7084760d0580b08791210f7bb0d2c86cb444"
+     },
+     "journal": {
+      "analysis_fingerprint": "cc525d53cf3ec6fd67b104a2b14849c0ff770e4fdd05a080760153fa7ddce4e5",
+      "records_valid": true,
+      "tc_record_digest": "ee6ef5779f3fee38ea5c602277ba7084760d0580b08791210f7bb0d2c86cb444"
+     }
+    },
+    "bias_TC2_R4": {
+     "t6": {
+      "rule": "R4",
+      "outcome": "NO_TRADE",
+      "opportunity_status": "not_qualified",
+      "direction": null,
+      "failed_conditions": [
+       "TC2_bias"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": null,
+      "reason_codes": [
+       "TC2_bias"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "fail"
+       ],
+       [
+        "TC3_long_term",
+        "not_applicable"
+       ],
+       [
+        "TC4_pullback",
+        "not_applicable"
+       ],
+       [
+        "TC5_resumption",
+        "not_applicable"
+       ],
+       [
+        "TC6_clearance",
+        "not_applicable"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "not_applicable"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "not_applicable"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-c29b4051c27eb1969450bc62",
+      "candidate_id": null,
+      "context_id": "78347e87010eb35b1b0ce0319cda802fb88f535a3486495cea51d307d48f4249",
+      "contract_violations": null
+     },
+     "tc_digest": "62a33368e86d66ab9945f9d0af9e2c4ddc245ffb42498f36ec81644b13febc4e",
+     "others": {
+      "breakout_retest": "7172bd183f2a2554b90b57e48d44dbfe6774527c2944851f52368d72d1395982",
+      "range_reversal": "0a99902087bb434933850ae859bf89bcaa5141316aaffef393cd20a9d7c6d968",
+      "liquidity_sweep_reversal": "e96a38dad697afc0862e3790ffa4f15eecb7d31f7319195802aa9ac63f4a6c3d"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "6f3584949f1135d050b66eab5393b1c974ccaa1c39ca18da6a1786193e30823a"
+     },
+     "record": {
+      "record_id": "rec-16696edad65a2e366b674625",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "492655829f16be1f157d628bafa31d9a550b18c6631bd53d19bf672c65075b69"
+     },
+     "journal": {
+      "analysis_fingerprint": "d2e15ec66b4c79d1f2ccc7d9dbe5ec98078acb18b01c569a91ec1da77ec20a95",
+      "records_valid": true,
+      "tc_record_digest": "492655829f16be1f157d628bafa31d9a550b18c6631bd53d19bf672c65075b69"
+     }
+    },
+    "pullback_TC4": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC4_pullback"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC4_pullback"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.15512,
+       "high": 1.1552,
+       "level": 1.15516,
+       "strength": 2,
+       "latest_confirmed_at_utc": "2026-10-12T02:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.1327,
+       "t": "2026-11-10T02:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [
+       "momentum_overbought",
+       "trend_strength_extended"
+      ],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-df6f2c6d6ab8eb6492bbc972",
+      "candidate_id": null,
+      "context_id": "61355aba210820033de89267920891e01b7c31b8d9a85d1aaed3c495ad912ac0",
+      "contract_violations": null
+     },
+     "tc_digest": "fa11a0d7199f3f0996bca9ca6fd3e92dd69f10e332c22b20811cdbbcd9308311",
+     "others": {
+      "breakout_retest": "1336c2d758267b6831ed077d3f0ebb7c766e037f203a71b276c1303f5343b40f",
+      "range_reversal": "4878b6b7fd23eb3d016ab4fe1db4b13266a9700c92e9b0ee18cfc777f1b20226",
+      "liquidity_sweep_reversal": "440bdccda139a1c54bfbeebb620a3409d9a36a96b8e0bf14d547d666058335f0"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "4a7025d2cdd5fb05d2d88abbac176c5f0304fe77930a04f30212b3a21a89a789"
+     },
+     "record": {
+      "record_id": "rec-43d602050ff61dfd26107ac3",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "c2181e7af866bab8f6cce9d472098d62f25827851b497a9b27dcf344fc7120e6"
+     },
+     "journal": {
+      "analysis_fingerprint": "c782a9aca05a3d1cb2aa7daca793b71b423c005b9b46e4d6950d662405137ace",
+      "records_valid": true,
+      "tc_record_digest": "c2181e7af866bab8f6cce9d472098d62f25827851b497a9b27dcf344fc7120e6"
+     }
+    },
+    "resumption_TC5": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC5_resumption"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "fail"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC5_resumption"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.1572,
+       "high": 1.1572,
+       "level": 1.1572,
+       "strength": 2,
+       "latest_confirmed_at_utc": "2026-10-08T21:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.13127,
+       "t": "2026-11-10T06:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "fail"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [
+       "trend_strength_extended"
+      ],
+      "invalidation_state": "not_formed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-54238b2652fd74803f2ee000",
+      "candidate_id": null,
+      "context_id": "ffe4e101fb72375ce9711308f2237e5dbd921784e8c92160e2b8235b04ee51ce",
+      "contract_violations": null
+     },
+     "tc_digest": "f13b6f5013a9e95943ebc8fe89eb8d0b0416e489b5eb778bfdd58bb949694d73",
+     "others": {
+      "breakout_retest": "95df673bce9c27eda47212598c52113ca900aab716bfddebc805aa319061f94c",
+      "range_reversal": "5a916ada513d76fd454c49bf10150bb7c0f70dc587f5e15242c2fb05af393f2e",
+      "liquidity_sweep_reversal": "d462d8cde4341f3f4ff53860ed4a80c012d3b92c5034b4ab4255bfcb5c0656d1"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "2736f8f8bbce8f32579a83f7521832b23b4d4ae3081d9f1e0cc3e883f1709c28"
+     },
+     "record": {
+      "record_id": "rec-4b89dfa73f9f5c1b0f82f815",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "86c7bd755f4e45cf2de06ef8e7daf66de6dc2ce5a31bd9b5d5ae67b8ce699e21"
+     },
+     "journal": {
+      "analysis_fingerprint": "3366b8859d6667f3a12534eb076ef921378d020261f598289e4d542c71fa213f",
+      "records_valid": true,
+      "tc_record_digest": "86c7bd755f4e45cf2de06ef8e7daf66de6dc2ce5a31bd9b5d5ae67b8ce699e21"
+     }
+    },
+    "veto_V1": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC1_regime"
+      ],
+      "triggered_vetoes": [
+       "V1_ema50_structure_break"
+      ],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC1_regime",
+       "V1_ema50_structure_break"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime transitional, not trending"
+      },
+      "selected_level": {
+       "low": 1.1572,
+       "high": 1.1572,
+       "level": 1.1572,
+       "strength": 12,
+       "latest_confirmed_at_utc": "2026-10-09T21:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.1325,
+       "t": "2026-11-11T07:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "fail"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-5f1b5ee64c262a13c69219ed",
+      "candidate_id": null,
+      "context_id": "3a883f1e7c9b9e68d8163a301dc6d6ea8b0c311889e9c6f914260662027a8001",
+      "contract_violations": null
+     },
+     "tc_digest": "7c68c0fac748d119bfe72349939104f490a9e73e11ac10781f8670af0da65987",
+     "others": {
+      "breakout_retest": "59e59679a58f11dbd391aa2998ae9ac41093c6f4dbf5202dd60cb3b5b0550b15",
+      "range_reversal": "6d627b080956baa875b3eb58c9b6fcc44d667b65cae2243068727f329e4c2275",
+      "liquidity_sweep_reversal": "ea7cc0022c453f03840e4539fe676b330f99ab58d05f5ebc5d0d2a9beae057f1"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "c3ce94ea30cdfb9eade02be35d42e6921ec2b067e1c6e15131f208fcd0c13505"
+     },
+     "record": {
+      "record_id": "rec-0994d573fcba20a66207d981",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "a8ecd949b097a11c58784ca49d472d965d73802518d3d73479b62de1b9e7ac8d"
+     },
+     "journal": {
+      "analysis_fingerprint": "380b90e5af5c875d0776a30ad543c0ce8be53e3ec8b4bd1f1456edfff72783ba",
+      "records_valid": true,
+      "tc_record_digest": "a8ecd949b097a11c58784ca49d472d965d73802518d3d73479b62de1b9e7ac8d"
+     }
+    },
+    "veto_V1_bearish": {
+     "t6": {
+      "rule": "R6",
+      "outcome": "MARKET_CONDITION",
+      "opportunity_status": "not_qualified",
+      "direction": "bearish",
+      "failed_conditions": [
+       "TC1_regime"
+      ],
+      "triggered_vetoes": [
+       "V1_ema50_structure_break"
+      ],
+      "checklist": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bearish",
+      "reason_codes": [
+       "TC1_regime",
+       "V1_ema50_structure_break"
+      ],
+      "applicability": {
+       "applicable": false,
+       "reason": "regime transitional, not trending"
+      },
+      "selected_level": {
+       "low": 1.0428,
+       "high": 1.0428,
+       "level": 1.0428,
+       "strength": 12,
+       "latest_confirmed_at_utc": "2026-10-09T21:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.0675,
+       "t": "2026-11-11T07:00:00Z",
+       "detail": "H_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "fail"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "pass"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "fail"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "pass"
+       ]
+      ],
+      "cautions": [],
+      "invalidation_state": "invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-ccd132b21eeeb41a0edc74c6",
+      "candidate_id": null,
+      "context_id": "93ea925c987f2a100064c991cf9dba7afe127182387370d2ac899a3649caa48e",
+      "contract_violations": null
+     },
+     "tc_digest": "3efb912eb53a8ab63452a077a2cf8d09ce2ec772bd68548cada20c8d42336c24",
+     "others": {
+      "breakout_retest": "d225c347b255ffae0873d727b7332fcbbab2fd5f82d82ae45f6766e7c3cc06ac",
+      "range_reversal": "1604b2ee34ce7de4b68c7e5c2e644123c0f71e49b3ee630ae420aac671f90b26",
+      "liquidity_sweep_reversal": "ec1534743f6fe580f68cb54b32135b9ffd7e280834ca778a90f7c0370fca9f37"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "df8004b4a2b3f19b518a4dfd6ecb792a164aa8afa3799e392997ae5b68c5f714"
+     },
+     "record": {
+      "record_id": "rec-2390682df8685d631e1a2d3f",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "12ea8575899c8bc1cbb9ce8ace446f31d1fbe9ec6efe02147bb518ea5687e1d8"
+     },
+     "journal": {
+      "analysis_fingerprint": "96d9b24298df94e6c528abe3d6079c2bd2bf4a530746ef25bee2e0fa87b65c20",
+      "records_valid": true,
+      "tc_record_digest": "12ea8575899c8bc1cbb9ce8ace446f31d1fbe9ec6efe02147bb518ea5687e1d8"
+     }
+    },
+    "veto_V2_R4": {
+     "t6": {
+      "rule": "R4",
+      "outcome": "NO_TRADE",
+      "opportunity_status": "not_qualified",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC4_pullback"
+      ],
+      "triggered_vetoes": [
+       "V2_swing_context_conflict"
+      ],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_qualified",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC4_pullback",
+       "V2_swing_context_conflict"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": {
+       "low": 1.2607,
+       "high": 1.2607,
+       "level": 1.2607,
+       "strength": 6,
+       "latest_confirmed_at_utc": "2026-10-09T15:00:00Z"
+      },
+      "structure_reference": {
+       "kind": "last_confirmed_swing",
+       "price": 1.1318,
+       "t": "2026-10-12T00:00:00Z",
+       "detail": "L_last: the swing Phase 4 builds from"
+      },
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "pass"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "fail"
+       ]
+      ],
+      "cautions": [
+       "momentum_overbought",
+       "trend_strength_extended"
+      ],
+      "invalidation_state": "invalidated",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-55aa352b5d5826abce0aec22",
+      "candidate_id": null,
+      "context_id": "9e137fc35203c3605834c63b6503ab6f2bed2d109f431a1bd7fde1d58b6da7fa",
+      "contract_violations": null
+     },
+     "tc_digest": "33ca8af7dd4b024305efb53ee6e880d48cd95b230dd7f140f26d02fd221cd024",
+     "others": {
+      "breakout_retest": "5bd7699c5fee7f79dfd20955587e5e0d4a3062aa2882c6cf1aba74c257807fa9",
+      "range_reversal": "4b6e617dd21071bc3cc366c672b4eb5597f01cd15972a2a60d962fc8ae42d671",
+      "liquidity_sweep_reversal": "825abdb6b320c29443b7a77590bbf2f9aba7d689d10d7cfc111f2d98018828d8"
+     },
+     "others_status": {
+      "breakout_retest": "not_qualified",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_qualified"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "5dd883184cdf525f0461ca62b9c24604138a3dbc595d5305091957efa5ab4775"
+     },
+     "record": {
+      "record_id": "rec-7d0c55d6aa5e5bf8e8c6d617",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "6e20be4150369c7b8e102e7eee48d241331e6720b8a002007ee7293c0c4c1112"
+     },
+     "journal": {
+      "analysis_fingerprint": "bbe2ca0b94538f60e9a8e28f07b6b3b39ba794c6af9059f2468c06346a2d445f",
+      "records_valid": true,
+      "tc_record_digest": "6e20be4150369c7b8e102e7eee48d241331e6720b8a002007ee7293c0c4c1112"
+     }
+    },
+    "t6_not_evaluable_R5": {
+     "t6": {
+      "rule": "R5",
+      "outcome": "NO_TRADE",
+      "opportunity_status": "not_evaluable",
+      "direction": "bullish",
+      "failed_conditions": [
+       "TC4_pullback"
+      ],
+      "triggered_vetoes": [],
+      "checklist": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "unavailable"
+       ]
+      ],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_evaluable",
+      "direction": "bullish",
+      "reason_codes": [
+       "TC4_pullback"
+      ],
+      "applicability": {
+       "applicable": true,
+       "reason": "regime trending"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [
+       [
+        "TC1_regime",
+        "pass"
+       ],
+       [
+        "TC2_bias",
+        "pass"
+       ],
+       [
+        "TC3_long_term",
+        "pass"
+       ],
+       [
+        "TC4_pullback",
+        "fail"
+       ],
+       [
+        "TC5_resumption",
+        "pass"
+       ],
+       [
+        "TC6_clearance",
+        "unavailable"
+       ],
+       [
+        "V1_ema50_structure_break",
+        "pass"
+       ],
+       [
+        "V2_swing_context_conflict",
+        "not_applicable"
+       ]
+      ],
+      "cautions": [
+       "momentum_overbought",
+       "trend_strength_extended"
+      ],
+      "invalidation_state": "not_assessed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": {
+       "source": "DecisionParameters (T6)",
+       "decision_version": 2
+      },
+      "evaluation_id": "eval-62310c6a85d612b67e4a4956",
+      "candidate_id": null,
+      "context_id": "45ecc3535878c4b22411699d8fe785472b0c9bd4968640913aea6608c81c4f60",
+      "contract_violations": null
+     },
+     "tc_digest": "95374f2a2a24454ccb4cd66a0d2391c75d4050826c5244c31f820ccce3d07ddf",
+     "others": {
+      "breakout_retest": "56f2819fd40f6da6c1a30809228d130933106ee1ef47bd8ca5ba747e7a3e0712",
+      "range_reversal": "323897afd4f76fb8fd4a51cb6894371b37a1546c72ac36fe80c0568cf52f1f52",
+      "liquidity_sweep_reversal": "a7f9c69a87e14669816837f50d58655cdd124476b8b516ffe70a71db12af79d2"
+     },
+     "others_status": {
+      "breakout_retest": "not_evaluable",
+      "range_reversal": "not_applicable",
+      "liquidity_sweep_reversal": "not_evaluable"
+     },
+     "coordination": {
+      "final_state": "NO_CANDIDATE",
+      "preferred": null,
+      "digest": "def08aee2f52df75ef170265618fa999437f17644a539804d91ffdff804309f2"
+     },
+     "record": {
+      "record_id": "rec-78d48f7f06cca169ac9917e8",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "4633126985416f03b114a08d5488c5436427f61eb4784c3f97e8de8ffec8596e"
+     },
+     "journal": {
+      "analysis_fingerprint": "7580e9211d3fc453503c0e2d1ab5b4821cb2b17ec92f408e62b5e8f9435962b7",
+      "records_valid": true,
+      "tc_record_digest": "4633126985416f03b114a08d5488c5436427f61eb4784c3f97e8de8ffec8596e"
+     }
+    },
+    "stale_window_refused": {
+     "t6": {
+      "rule": "R1",
+      "outcome": "NO_TRADE",
+      "opportunity_status": null,
+      "direction": null,
+      "failed_conditions": [],
+      "triggered_vetoes": [],
+      "checklist": [],
+      "parameters_decision": {
+       "adx_range_max": 20.0,
+       "adx_trend_min": 25.0,
+       "adx_extended": 40.0,
+       "flat_slope_atr": 0.25,
+       "touch_tolerance_atr": 0.25,
+       "clearance_atr": 1.0,
+       "slope_lookback": 5,
+       "pullback_lookback": 5,
+       "min_level_strength": 2,
+       "rsi_overbought": 70.0,
+       "rsi_oversold": 30.0,
+       "require_ema200_alignment": true,
+       "veto_on_context_conflict": true
+      }
+     },
+     "tc": {
+      "setup_status": "not_evaluable",
+      "direction": null,
+      "reason_codes": [
+       "tc_input_unavailable"
+      ],
+      "applicability": {
+       "applicable": null,
+       "reason": "the T6 data gate refused this window (R1)"
+      },
+      "selected_level": null,
+      "structure_reference": null,
+      "evidence": [],
+      "cautions": [],
+      "invalidation_state": "not_assessed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "parameter_set": "t6-decision-parameters-r2.5",
+      "parameter_status": "EXPERIMENTAL_UNVALIDATED (DecisionParameters)",
+      "parameter_fingerprint": "9c26d9078702",
+      "parameter_source": "T6 result (parameters.decision)",
+      "parameters": null,
+      "evaluation_id": "eval-7e85e2decb3bef2286382c67",
+      "candidate_id": null,
+      "context_id": "678a61a12ee7c1db271d4962d29d0abab979dc3c7ab0dbb534e12ccd7746de4c",
+      "contract_violations": null
+     },
+     "tc_digest": "72cb3613a691fd715347d92eab14a04220560f98ddd2375ec5d166d8213b1104",
+     "others": {
+      "breakout_retest": "d65e70deb9d8276c2aed2179b5f8f078c128dcd7f1f4582ac903ab265fe46236",
+      "range_reversal": "c15c313a015ed074527cb638d0eef43d1b027bb2e3ab6d5814d82c59fc7e7b93",
+      "liquidity_sweep_reversal": "535fe1e584f8ab22111cdf73963fffed993ae495a41e4a9a6acf6d2531dddb78"
+     },
+     "others_status": {
+      "breakout_retest": "not_evaluable",
+      "range_reversal": "not_evaluable",
+      "liquidity_sweep_reversal": "not_evaluable"
+     },
+     "coordination": {
+      "final_state": "NOT_EVALUABLE",
+      "preferred": null,
+      "digest": "6cf334a1d8108fc3cbb6686c4922688204532f37597c9379e2a8300194cd747a"
+     },
+     "record": {
+      "record_id": "rec-c5c5e5ccb7135f2f74cac3ed",
+      "strategy_version": 2,
+      "strategy_ref": "trend_continuation@v2",
+      "digest": "a03aeecd5bcde7ca53a13f37285fe88ce0315a9c27b6f767952db3c3a776ab14"
+     },
+     "journal": {
+      "analysis_fingerprint": "c7c61f66ae29a4ace481c91a5679be84e745e0181626a8f877ab071f53d54d0d",
+      "records_valid": true,
+      "tc_record_digest": "a03aeecd5bcde7ca53a13f37285fe88ce0315a9c27b6f767952db3c3a776ab14"
+     }
+    }
+   }
+  }
+ }
+}

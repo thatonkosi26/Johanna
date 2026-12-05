@@ -22,6 +22,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from johanna.analysis import market_states as ms
+
 
 def percentile_rank(reference: Sequence[float], current: float) -> float:
     less = sum(1 for value in reference if value < current)
@@ -31,10 +33,10 @@ def percentile_rank(reference: Sequence[float], current: float) -> float:
 
 def classify(percentile: float, low: float = 25.0, high: float = 75.0) -> str:
     if percentile < low:
-        return "low"
+        return ms.LOW
     if percentile > high:
-        return "high"
-    return "normal"
+        return ms.HIGH
+    return ms.NORMAL
 
 
 def volatility_regime(
