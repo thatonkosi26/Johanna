@@ -3,15 +3,13 @@ JavaScript MIME type; no path is derived from the request."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from test_decision_journal import _app
 
-from johanna import api as api_module
-from johanna.api import BackendAPI
+from johanna.backend import api as api_module
+from johanna.backend.api import BackendAPI
 
-WEB = Path(api_module.__file__).with_name("web")
+WEB = api_module.WEB_ROOT
 
 
 def _get(api, path: str, method: str = "GET"):
@@ -36,32 +34,55 @@ def api(tmp_path):
         app.stop()
 
 
+FOLDERS = ("shared", "public", "trader", "admin")
+
+
+def _module_paths() -> list[str]:
+    return [
+        f"{folder}/{name}.js" for folder, names in api_module._WEB_MODULES.items() for name in names
+    ]
+
+
 def test_allowlist_matches_the_module_files_exactly() -> None:
-    files = {p.stem for p in (WEB / "modules").glob("*.js")}
-    assert set(api_module._WEB_MODULES) == files
-    assert len(api_module._WEB_MODULES) == len(set(api_module._WEB_MODULES))
+    assert set(api_module._WEB_MODULES) == set(FOLDERS)
+    files = {
+        p.relative_to(WEB).as_posix() for folder in FOLDERS for p in (WEB / folder).glob("*.js")
+    }
+    assert set(_module_paths()) == files
+    assert len(_module_paths()) == len(set(_module_paths()))
+    styles = {p.stem for p in (WEB / "styles").glob("*.css")}
+    assert set(api_module._STYLES) == styles
+    # the pre-transformation flat layout is gone
+    assert not (WEB / "modules").exists()
+    assert not (WEB / "styles.css").exists()
 
 
 def test_every_module_is_served_as_javascript(api) -> None:
-    for name in ("app.js", *(f"modules/{m}.js" for m in api_module._WEB_MODULES)):
+    for name in ("app.js", *_module_paths()):
         status, headers, body = _get(api, f"/assets/{name}")
         assert status == "200 OK", name
         assert headers["Content-Type"] == "text/javascript; charset=utf-8", name
         assert headers["X-Content-Type-Options"] == "nosniff"
         assert body == (WEB / name).read_bytes()
-    status, headers, _ = _get(api, "/assets/styles.css")
-    assert status == "200 OK" and headers["Content-Type"] == "text/css; charset=utf-8"
+    for name in api_module._STYLES:
+        status, headers, body = _get(api, f"/assets/styles/{name}.css")
+        assert status == "200 OK" and headers["Content-Type"] == "text/css; charset=utf-8"
+        assert body == (WEB / "styles" / f"{name}.css").read_bytes()
+    # the retired single stylesheet is no longer served
+    assert _get(api, "/assets/styles.css")[0].startswith("404")
 
 
 @pytest.mark.parametrize(
     "path",
     [
-        "/assets/modules/unknown.js",
-        "/assets/modules/../app.js",
+        "/assets/shared/unknown.js",
+        "/assets/shared/../app.js",
         "/assets/../api.py",
-        "/assets/modules/%2e%2e/app.js",
-        "/assets/modules/",
-        "/assets/modules/state.js.map",
+        "/assets/shared/%2e%2e/app.js",
+        "/assets/shared/",
+        "/assets/shared/state.js.map",
+        "/assets/modules/state.js",
+        "/assets/styles/../app.js",
         "/assets/index.html",
     ],
 )
@@ -71,7 +92,7 @@ def test_unlisted_or_traversal_paths_are_not_served(api, path) -> None:
 
 
 def test_assets_are_get_only(api) -> None:
-    status, _, _ = _get(api, "/assets/modules/state.js", method="POST")
+    status, _, _ = _get(api, "/assets/shared/state.js", method="POST")
     assert status.startswith("405")
 
 

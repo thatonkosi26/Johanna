@@ -22,15 +22,18 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from htf_fixtures import UTC_CLOCK, bars, iso, snapshot_at, utc
 
-import johanna.analysis.strategy_interface as si
-from johanna.analysis.continuity import peer_evidence
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.features import required_candles
-from johanna.analysis.snapshot import DEFAULT_LIMITS
-from johanna.analysis.strategies import evaluate_strategies
-from johanna.analysis.strategy_context import build_context
-from johanna.analysis.strategy_contract import NOT_EVALUABLE, STRATEGY_IDS
-from johanna.analysis.timeframes import (
+import johanna.intelligence.analysis.strategy_interface as si
+from johanna.intelligence.analysis.continuity import peer_evidence
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.features import required_candles
+from johanna.intelligence.analysis.snapshot import DEFAULT_LIMITS
+from johanna.intelligence.analysis.strategies import evaluate_strategies
+from johanna.intelligence.analysis.strategy_context import build_context
+from johanna.intelligence.analysis.strategy_contract import NOT_EVALUABLE, STRATEGY_IDS
+from johanna.intelligence.analysis.timeframes import (
     HTF_ALIGNMENT_INVALID,
     HTF_STALE,
     TimeframeRequirement,
@@ -42,8 +45,8 @@ from johanna.analysis.timeframes import (
     is_unavailable,
     multi_timeframe_context_id,
 )
-from johanna.market_analysis import MarketAnalysisService
-from johanna.strategy_coordination import coordinate
+from johanna.intelligence.market_analysis import MarketAnalysisService
+from johanna.intelligence.strategy_coordination import coordinate
 
 AGE_LIMIT = 5.0  # T2 max snapshot age (seconds): one dashboard refresh interval
 WINDOW = 661  # T6 closed-candle requirement (EMA200 warm-up chain)

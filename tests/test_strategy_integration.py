@@ -23,11 +23,11 @@ from risk_fixtures import (
 from test_market_analysis import FakeLive, service
 from test_strategies import FILLER_REASON
 
-from johanna import risk_engine
-from johanna.analysis.strategy_interface import _candidate as build_candidate
-from johanna.decision_journal import _sha256, analysis_record, risk_record
-from johanna.risk_engine import AUTHORISING_STATE, RISK_POLICY, STRATEGY_IDS
-from johanna.strategy_coordination import RANKING_CRITERIA, coordinate
+from johanna.intelligence.analysis.strategy_interface import _candidate as build_candidate
+from johanna.intelligence.strategy_coordination import RANKING_CRITERIA, coordinate
+from johanna.persistence.decision_journal import _sha256, analysis_record, risk_record
+from johanna.risk import risk_engine
+from johanna.risk.risk_engine import AUTHORISING_STATE, RISK_POLICY, STRATEGY_IDS
 
 
 def test_analysis_envelope_carries_the_suite_and_coordination() -> None:
@@ -390,7 +390,7 @@ def test_d1_the_coordinator_ranking_is_unchanged() -> None:
 def direct_plan(env: dict, strategy: str = "trend_continuation"):
     """The exact ``RiskInputs`` the service would build (real fake-broker account and
     instrument data), for calling ``plan_trade`` directly as a Python caller would."""
-    import johanna.risk_service as service_module  # noqa: PLC0415
+    import johanna.backend.risk_service as service_module  # noqa: PLC0415
 
     _, _, risk = stack(make_fake(), StubAnalysis(env), costs=VERIFIED_COSTS)
     captured = []

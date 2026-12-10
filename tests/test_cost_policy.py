@@ -23,18 +23,18 @@ from risk_fixtures import (
 from test_decision_journal import _app, _call
 from test_journal_store import raw, started
 
-from johanna import journal_store as js
-from johanna.api import BackendAPI
-from johanna.cost_evidence import (
+from johanna.backend.api import BackendAPI
+from johanna.persistence import journal_store as js
+from johanna.persistence.journal_store import JournalError
+from johanna.risk.cost_evidence import (
     ACCOUNT_TYPE,
     HOLDING_PROPOSALS,
     CostComponent,
     CostTerms,
     broker_terms_fingerprint,
 )
-from johanna.cost_policy import CostPolicyRegistry, confirmation_value, cost_readiness
-from johanna.journal_store import JournalError
-from johanna.risk_engine import COST_TERMS, UNVERIFIED
+from johanna.risk.cost_policy import CostPolicyRegistry, confirmation_value, cost_readiness
+from johanna.risk.risk_engine import COST_TERMS, UNVERIFIED
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 STAGED = js.MIGRATIONS  # Phase 2: v5 is registered

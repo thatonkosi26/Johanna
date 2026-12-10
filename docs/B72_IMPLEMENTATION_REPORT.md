@@ -2,7 +2,14 @@
 
 ## Summary
 
-__SUMMARY__
+> **Reconciliation note (2026-12-08, D2).** This placeholder was never filled when B7.2 was implemented; the original value was not recorded and cannot be reconstructed. The text below is current evidence dated 2026-12-08, not the original B7.2 record. B7.2 has **no formal acceptance record**.
+
+B7.2 split the single-file frontend into native ES modules, introduced the eight-section
+navigation, the operational status band, the Overview home, the read-only System Control Centre,
+and read-only Positions & Reconciliation and Evidence & Costs screens, and removed the
+execution, operating-mode and scheduler controls from the UI (sections 1–8). Every capability
+it shows as inactive remains inactive. On 2026-12-08 the B7.2 tests passed in both full
+regressions (section 9).
 
 ## 1. Implemented changes
 
@@ -141,7 +148,17 @@ The backend preference API is unchanged (compatibility); the persistence layer s
 
 ## 9. Tests and results
 
-__TESTS__
+> **Reconciliation note (2026-12-08, D2).** This placeholder was never filled when B7.2 was implemented; the original value was not recorded and cannot be reconstructed. The text below is current evidence dated 2026-12-08, not the original B7.2 record. B7.2 has **no formal acceptance record**.
+
+| Evidence (2026-12-08) | Result |
+|---|---|
+| Full suite, Python 3.13.3 (tree `ce2e4d2b…`, see `JOHANNA_LEDGER_RECONCILIATION_2026-12-08.md` §3.1) | 6,284 passed, 1 skipped, exit 0. Includes `test_browser_b72.py` (8 tests) and `test_b72_assets.py` (5 tests, 11 cases) |
+| Full suite, Python 3.11.8 (same tree) | 6,284 passed, 1 skipped, exit 0 |
+| Targeted rerun after the DQ-A Evidence-page change (`test_browser_b72.py`, `test_browser_smoke.py`, `test_b72_assets.py`, Python 3.13.3) | 71 passed |
+
+The DQ-A workbench (2026-12-08) added a section to the Evidence & Costs page; the
+`#evidence-registry` panel still reports production evidence recording as NOT AVAILABLE, and
+`test_positions_and_evidence_show_inactive_capabilities` still asserts it.
 
 ## 10. Responsive results
 
@@ -163,7 +180,12 @@ column was narrower than its table (the labelled tablet sidebar is 206 px instea
   data in the session (deliberate: no new MT5 reads).
 - The tablet sidebar is labelled (206 px) instead of the former icon strip.
 - The previously reported browser-test snapshot race
-  (`test_repeated_toggling_adds_no_requests_timers_or_listeners`): __RACE__
+  (`test_repeated_toggling_adds_no_requests_timers_or_listeners`): the placeholder was never
+  filled at the time (reconciliation note, 2026-12-08). Current evidence: the cause was confirmed
+  and fixed test-only in P6.2b.8 (`docs/P628_FINAL_VALIDATION_REPORT.md` §2.1: the snapshot is
+  taken only when no poller is in flight; 40 of 40 repeated runs passed, and a controlled
+  experiment showed it still detects a real extra timer, listener or request). The test
+  (`tests/test_browser_overlay.py:318`) passed in both 2026-12-08 full regressions.
 - `app.js` still carries the ~30 test diagnostics on `window` (explicit, read-only use by the
   browser tests).
 

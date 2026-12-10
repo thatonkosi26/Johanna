@@ -30,9 +30,9 @@ from risk_fixtures import (
 from test_market_analysis import FixedClock
 from test_risk_api import _api, _call
 
-from johanna import risk_engine
-from johanna.cost_evidence import CostComponent, HoldingAssumption
-from johanna.risk_engine import APPROVED, REJECTED, UNVERIFIED, CostTerms, RiskInputs
+from johanna.risk import risk_engine
+from johanna.risk.cost_evidence import CostComponent, HoldingAssumption
+from johanna.risk.risk_engine import APPROVED, REJECTED, UNVERIFIED, CostTerms, RiskInputs
 
 SYMBOLS = ("EURUSDc", "GBPUSDc", "USDJPYc")
 MON, TUE, WED, THU, FRI, SAT, SUN = range(7)
@@ -139,7 +139,9 @@ def deal(
 
 # ====================================================================== F1 costs gate
 def test_gross_ratio_includes_spread_once_and_equals_net_without_costs() -> None:
-    result = run(sell_fake(), envelope("bearish", level=SELL_LEVEL), symbol="GBPUSD")
+    result = run(
+        sell_fake(), envelope("bearish", level=SELL_LEVEL, symbol="GBPUSD"), symbol="GBPUSD"
+    )
     assert result["status"] == APPROVED
     gross = (0.962 - 0.954) / (0.96568 - 0.962)  # bid entry, ask-side exits: spread once
     assert result["gross_reward_risk"] == pytest.approx(gross, abs=1e-3)
@@ -191,7 +193,10 @@ def test_historical_zero_commission_alone_is_not_a_verified_rate() -> None:
 def test_swap_direction_decides_whether_a_holding_period_is_needed() -> None:
     no_holding = terms(holding=None)
     sell = run(
-        sell_fake(), envelope("bearish", level=SELL_LEVEL), symbol="GBPUSD", costs=no_holding
+        sell_fake(),
+        envelope("bearish", level=SELL_LEVEL, symbol="GBPUSD"),
+        symbol="GBPUSD",
+        costs=no_holding,
     )
     assert sell["costs"]["swap"]["status"] == "established"  # short swap 0: not a cost
     assert sell["status"] == APPROVED

@@ -1,29 +1,73 @@
 # Johanna
 
-Johanna is an educational research project for a Forex trading assistant. The
-repository includes read-only MT5 market-data access and local data storage; it does
-not include order execution.
+Johanna is a desktop Forex trading workstation for research and decision support. It reads market
+data from MT5 (read-only) and stores it locally. It explains its analysis and records decisions.
+It does **not** place orders: execution is disabled in this version in every operating mode.
 
-## Persistent backend foundation
+## Desktop platform
 
-Johanna now has a central backend application entry point, validated TOML and
-environment configuration, structured JSON logs, service lifecycle management,
-and a small HTTP API for a separately built frontend. Start it with:
+Start Johanna as a desktop window:
+
+```powershell
+python -m johanna.desktop --config .\johanna.toml
+```
+
+Or start the backend alone and open `http://127.0.0.1:8765/`:
 
 ```powershell
 python -m johanna --config .\johanna.example.toml
 ```
 
-The backend serves a dark, responsive workstation at `/`, with the Overview,
-Charts, Markets, Economic Calendar, News, Trading Signals, Trading Rules, Risk
-Management, Positions, Trade History, Analytics, and Settings workspaces. It
-exposes `GET /health`, `GET /status`, and `GET /api/dashboard`; workstation
-preferences are saved through `POST /api/preferences`. By default it binds to
-`127.0.0.1:8765`; override settings with `JOHANNA_SERVER_HOST`,
-`JOHANNA_SERVER_PORT`, `JOHANNA_DATA_DIR`, and `JOHANNA_LOG_LEVEL`. Integration
-settings live in `[integrations]` in the TOML example. Secrets remain in process
-environment variables such as `TWELVE_DATA_API_KEY`, `FRED_API_KEY`, and future
-`GEMINI_API_KEY`; the backend does not serve or log them.
+On first run, the backend console prints a one-time setup code. Open `#setup` and create the first
+administrator with it.
+
+### Accounts and modes
+
+- **Roles:** Administrators create Trader accounts. Each account gets a temporary password, which
+  must be changed at first sign-in.
+- **Operating modes:** Manual, Assisted and Autonomous. The backend enforces the mode, and every
+  change is audited.
+- **Emergency stop:** available from the top bar.
+
+### Workspaces
+
+- **Trader workspace:** Dashboard, Trading, Markets and News, Agent, Opportunities, Positions,
+  Journal and Notebook, Performance and Edge, Guardrails, Johanna Intelligence, Sanctuary,
+  Academy, Settings, and Account Configuration.
+- **Admin workspace:** users, audit, strategies, research, configuration, operations, and AI &
+  Intelligence.
+
+### Gemini
+
+The Gemini integration (Trading Intelligence and the Johanna Assistant) is built but switched off.
+It makes no request unless an administrator enables it **and** both of these hold:
+
+- `johanna.toml` sets `[integrations] gemini_enabled = true`.
+- `JOHANNA_GEMINI_API_KEY` is set in the backend's environment.
+
+### Where to read more
+
+[docs/JOHANNA_DESKTOP_PLATFORM.md](docs/JOHANNA_DESKTOP_PLATFORM.md) covers the architecture,
+permissions, endpoints, multi-currency, provider configuration, rollback and known limitations.
+
+## Persistent backend foundation
+
+The backend binds to `127.0.0.1:8765` by default. You can override this with:
+
+- `JOHANNA_SERVER_HOST`
+- `JOHANNA_SERVER_PORT`
+- `JOHANNA_DATA_DIR`
+- `JOHANNA_LOG_LEVEL`
+
+Integration settings live in `[integrations]` in the TOML example. Secrets stay in process
+environment variables, for example:
+
+- `TWELVE_DATA_API_KEY`
+- `FRED_API_KEY`
+- `JOHANNA_GEMINI_API_KEY`
+
+The backend never serves or logs secrets. Every API route except `/`, `/assets/*`, `/health` and
+the sign-in routes needs a signed-in session.
 
 The application composition root defines separate lifecycle boundaries for
 market data, calendar, news, Gemini intelligence, signals, rules, risk, broker

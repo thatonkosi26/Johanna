@@ -15,11 +15,11 @@ from test_decision_journal import _app, _call
 from test_journal_store import raw
 from test_p6_corrective import _POS, NOW, _deal, _deal_row, _monitor, _obs, _states, _trade
 
-from johanna import journal_store as js
-from johanna.api import BackendAPI
-from johanna.reconciliation import discrepancies, reconcile
-from johanna.trade_links import LinkError, TradeLinkService
-from johanna.trade_logbook import TradeLogbook
+from johanna.backend.api import BackendAPI
+from johanna.execution.reconciliation import discrepancies, reconcile
+from johanna.execution.trade_links import LinkError, TradeLinkService
+from johanna.execution.trade_logbook import TradeLogbook
+from johanna.persistence import journal_store as js
 
 V6 = js.MIGRATIONS  # registered in P6.2b.5
 P1, P2 = "a" * 64, "b" * 64

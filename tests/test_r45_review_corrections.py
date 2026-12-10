@@ -17,11 +17,11 @@ from r45_fixtures import AT, M15, StubCalendar, build, buy, event, run, snapshot
 from test_journal_store import started
 from test_r45_final_decision import NOW, _cal, _opp, _set
 
-from johanna import decision_cycle as dc
-from johanna import journal_store as js
-from johanna.cost_evidence import CostTerms
-from johanna.decision_cycle import DecisionCycleJournal
-from johanna.final_decision import resolve
+from johanna.intelligence import decision_cycle as dc
+from johanna.intelligence.decision_cycle import DecisionCycleJournal
+from johanna.intelligence.final_decision import resolve
+from johanna.persistence import journal_store as js
+from johanna.risk.cost_evidence import CostTerms
 
 PAIR = "EURUSD"
 
@@ -165,14 +165,14 @@ def test_an_evaluation_failure_gives_the_safe_default(monkeypatch) -> None:
 
 
 def test_a_malformed_re_reason_list_does_not_crash_the_view() -> None:
-    from johanna.opportunities import _re_view
+    from johanna.intelligence.opportunities import _re_view
 
     view = _re_view({"status": "REJECTED", "rejection_reasons": ["text", {"reason": "x"}]})
     assert view["rejection_reasons"] == [{"reason": "x"}]
 
 
 def test_a_non_datetime_event_time_is_malformed() -> None:
-    from johanna.event_risk import CALENDAR_MALFORMED, snapshot_view
+    from johanna.intelligence.event_risk import CALENDAR_MALFORMED, snapshot_view
 
     snap = snapshot([event("CPI", "USD", "High", AT)])
     object.__setattr__(snap.events[0], "scheduled_at_utc", "2026-11-18T12:00:00Z")

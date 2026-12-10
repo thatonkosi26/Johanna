@@ -31,14 +31,17 @@ from risk_fixtures import (
 )
 from test_journal_store import raw, started
 
-from johanna import journal_store as js
-from johanna.broker_monitoring import (
+from johanna.execution.broker_monitoring import (
     MAX_DETAIL_CHARS,
     MAX_DETAIL_ITEMS,
     BrokerMonitoringService,
     bounded_detail,
 )
-from johanna.cost_evidence import (
+from johanna.execution.reconciliation import reconcile
+from johanna.execution.trade_logbook import TradeLogbook
+from johanna.persistence import journal_store as js
+from johanna.persistence.decision_journal import DecisionJournal
+from johanna.risk.cost_evidence import (
     CostComponent,
     CostTerms,
     assess_component,
@@ -46,10 +49,7 @@ from johanna.cost_evidence import (
     holding_window,
     rollover_charges,
 )
-from johanna.decision_journal import DecisionJournal
-from johanna.reconciliation import reconcile
-from johanna.risk_engine import APPROVED, UNVERIFIED, _swap_cost
-from johanna.trade_logbook import TradeLogbook
+from johanna.risk.risk_engine import APPROVED, UNVERIFIED, _swap_cost
 
 STAGED = js.MIGRATIONS  # Phase 2: v5 is registered
 V4 = js.MIGRATIONS[:4]  # a journal still on v4 (before the v5 migration)
@@ -262,7 +262,7 @@ def _pinned(at: datetime, symbols=None):
 def test_h2_engine_counts_the_d1_entry_window_deterministically() -> None:
     at = u(2026, 7, 14, 0, 0, 30)  # Tuesday, just after the D1 close
     fake, clock = _pinned(at)
-    env = envelope(level=BUY_LEVEL, evaluated_at=at)
+    env = envelope(level=BUY_LEVEL, evaluated_at=at, timeframe="D1")
     terms = synthetic_terms(holding_hours=24.0, when=at - timedelta(hours=1))
     result = propose(fake, env, timeframe="D1", costs=terms, clock=clock)
     swap = result["costs"]["swap"]
@@ -348,7 +348,10 @@ def test_m1_three_instrument_record_works_for_every_instrument_in_the_engine() -
     terms = synthetic_terms()
     eur = propose(costs=terms)
     gbp = propose(
-        make_fake(SELL_SYMBOLS), envelope("bearish", level=SELL_LEVEL), symbol="GBPUSD", costs=terms
+        make_fake(SELL_SYMBOLS),
+        envelope("bearish", level=SELL_LEVEL, symbol="GBPUSD"),
+        symbol="GBPUSD",
+        costs=terms,
     )
     jpy = propose(
         env=envelope(level=(161.000, 161.100), pivot=158.300, atr=0.32, symbol="USDJPY"),
@@ -565,7 +568,7 @@ def test_m3_database_refuses_duplicates_and_invalid_rows(tmp_path, change) -> No
 
 def test_m3_persistence_errors_are_reported_and_rolled_back(tmp_path, monkeypatch) -> None:
     service, _ = _reconciled(tmp_path, n_trades=2)
-    import johanna.broker_monitoring as bm
+    import johanna.execution.broker_monitoring as bm
 
     real = bm.reconcile
 
@@ -591,7 +594,7 @@ def test_m3_no_silent_conflict_resolution_remains_in_the_code() -> None:
 
 
 def bm_file():
-    import johanna.broker_monitoring as bm
+    import johanna.execution.broker_monitoring as bm
 
     return bm.__file__
 

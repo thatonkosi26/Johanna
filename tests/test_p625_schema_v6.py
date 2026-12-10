@@ -17,11 +17,11 @@ from test_journal_store import raw
 from test_journal_store import started as _started
 from test_p2_schema_v5 import build_v4, pairs, snapshot
 
-from johanna import journal_store as js
-from johanna.evidence import EvidenceRegistry
-from johanna.journal_store import DB_NAME, KEY_NAME, validate_pair
-from johanna.notifications import InMemoryAdapter, NotificationCenter
-from johanna.trade_links import TradeLinkService
+from johanna.execution.trade_links import TradeLinkService
+from johanna.infrastructure.notifications import InMemoryAdapter, NotificationCenter
+from johanna.persistence import journal_store as js
+from johanna.persistence.evidence import EvidenceRegistry
+from johanna.persistence.journal_store import DB_NAME, KEY_NAME, validate_pair
 
 V5 = js.MIGRATIONS[:5]
 V6_TABLES = {

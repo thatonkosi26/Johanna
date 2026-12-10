@@ -30,7 +30,7 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-from johanna.live_market import MarketUnavailable, find_running_terminal
+from johanna.integrations.live_market import MarketUnavailable, find_running_terminal
 
 REPO = Path(__file__).resolve().parents[1]
 PY = sys.executable

@@ -30,9 +30,9 @@ from risk_fixtures import (
 )
 from test_risk_api import _api, _call
 
-from johanna.analysis.features import DEFAULT_DECISION_PARAMETERS
-from johanna.analysis.targets import validate_structural_target
-from johanna.risk_engine import APPROVED, REJECTED, RISK_POLICY, UNVERIFIED
+from johanna.intelligence.analysis.features import DEFAULT_DECISION_PARAMETERS
+from johanna.intelligence.analysis.targets import validate_structural_target
+from johanna.risk.risk_engine import APPROVED, REJECTED, RISK_POLICY, UNVERIFIED
 
 
 def approved(result: dict) -> None:
@@ -63,7 +63,7 @@ def test_valid_buy_construction_is_unchanged() -> None:
     assert result["gross_reward_risk"] == pytest.approx(0.00802 / 0.00366, abs=1e-3)
     tv = result["target_validation"]
     assert tv == {
-        "contract": "johanna.analysis.targets.validate_structural_target",
+        "contract": "johanna.intelligence.analysis.targets.validate_structural_target",
         "reference": "ask",
         "valid": True,
         "reason": "structural_target_valid",
@@ -245,8 +245,9 @@ def test_phase4_contract_agrees_with_the_shared_function() -> None:
 
 
 # ---------------------------------------------------------------- symbols, price scale, TFs
-def _scaled(direction: str, symbol: str) -> tuple[dict, dict]:
-    """Synthetic per-instrument levels on each instrument's own price scale."""
+def _scaled(direction: str, symbol: str, timeframe: str = "H1") -> tuple[dict, dict]:
+    """Synthetic per-instrument levels on each instrument's own price scale, as an analysis of
+    ``timeframe`` (Phase 4 binds the analysis to the requested timeframe, G9R-I1)."""
     if direction == "bullish":
         fake = make_fake()
         shapes = {
@@ -262,14 +263,14 @@ def _scaled(direction: str, symbol: str) -> tuple[dict, dict]:
             "USDJPY": {"level": (157.4, 157.5004), "pivot": 159.8, "atr": 0.30},
         }
     fake.account.update(balance=10_000.0, equity=10_000.0, margin_free=10_000.0)
-    return fake, envelope(direction, symbol=symbol, **shapes[symbol])
+    return fake, envelope(direction, symbol=symbol, timeframe=timeframe, **shapes[symbol])
 
 
 @pytest.mark.parametrize("timeframe", ["H1", "H4", "D1"])
 @pytest.mark.parametrize("symbol", ["EURUSD", "GBPUSD", "USDJPY"])
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_valid_targets_construct_for_every_instrument_and_timeframe(direction, symbol, timeframe):
-    fake, env = _scaled(direction, symbol)
+    fake, env = _scaled(direction, symbol, timeframe)
     result = propose(fake=fake, env=env, symbol=symbol, timeframe=timeframe)
     approved(result)
     assert result["broker_symbol"] == f"{symbol}c" and result["timeframe"] == timeframe
@@ -284,7 +285,7 @@ def test_valid_targets_construct_for_every_instrument_and_timeframe(direction, s
 @pytest.mark.parametrize("symbol", ["EURUSD", "GBPUSD", "USDJPY"])
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])
 def test_missing_or_invalid_targets_are_rejected_for_every_instrument(direction, symbol, timeframe):
-    fake, env = _scaled(direction, symbol)
+    fake, env = _scaled(direction, symbol, timeframe)
     for bad, reason in ((NO_TARGET, "no_structural_target"), ("x", "invalid_target_evidence")):
         broken = copy.deepcopy(env)
         tc6 = next(

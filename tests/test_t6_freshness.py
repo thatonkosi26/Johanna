@@ -15,11 +15,11 @@ import pytest
 from t6_fixtures import FRESH, pipeline, trend_bars
 from test_window_validation import BASE, snapshot
 
-import johanna.analysis.decision as decision
-from johanna.analysis.decision import evaluate_market, evaluate_market_snapshot
-from johanna.analysis.engine import analyse_window
-from johanna.analysis.snapshot import DEFAULT_LIMITS
-from johanna.analysis.window import validate_window
+import johanna.intelligence.analysis.decision as decision
+from johanna.intelligence.analysis.decision import evaluate_market, evaluate_market_snapshot
+from johanna.intelligence.analysis.engine import analyse_window
+from johanna.intelligence.analysis.snapshot import DEFAULT_LIMITS
+from johanna.intelligence.analysis.window import validate_window
 
 RETRIEVED = BASE + timedelta(seconds=0.2)  # bars.retrieved_at_utc in the fixtures
 

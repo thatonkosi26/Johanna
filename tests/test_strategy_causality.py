@@ -32,10 +32,10 @@ from strategy_fixtures import (
     t6_market,
 )
 
-from johanna.analysis import strategy_breakout as br
-from johanna.analysis import strategy_range as rr
-from johanna.analysis import strategy_sweep as ls
-from johanna.analysis.strategy_context import (
+from johanna.intelligence.analysis import strategy_breakout as br
+from johanna.intelligence.analysis import strategy_range as rr
+from johanna.intelligence.analysis import strategy_sweep as ls
+from johanna.intelligence.analysis.strategy_context import (
     build_context,
     context_at,
     historical_market,
@@ -202,7 +202,7 @@ def suite_for_real():
     )
     from test_window_validation import snapshot  # noqa: PLC0415
 
-    from johanna.analysis.decision import (  # noqa: PLC0415
+    from johanna.intelligence.analysis.decision import (  # noqa: PLC0415
         capture_analysis,
         evaluate_market_snapshot_with_validation,
     )
@@ -520,7 +520,7 @@ def test_h2_historical_market_reads_a_real_t6_result() -> None:
     from t6_fixtures import FRESH, trend_bars  # noqa: PLC0415
     from test_window_validation import snapshot  # noqa: PLC0415
 
-    from johanna.analysis.decision import (  # noqa: PLC0415
+    from johanna.intelligence.analysis.decision import (  # noqa: PLC0415
         capture_analysis,
         evaluate_market_snapshot_with_validation,
     )

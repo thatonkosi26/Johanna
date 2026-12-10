@@ -11,9 +11,9 @@ from __future__ import annotations
 import pytest
 from t6_fixtures import base_features, level, pivot, reflect_features, row
 
-from johanna.analysis.conditions import classify_market
-from johanna.analysis.features import DecisionParameters
-from johanna.analysis.setups import clearance, evaluate_trend_continuation
+from johanna.intelligence.analysis.conditions import classify_market
+from johanna.intelligence.analysis.features import DecisionParameters
+from johanna.intelligence.analysis.setups import clearance, evaluate_trend_continuation
 
 
 def evaluate(features, parameters=None):

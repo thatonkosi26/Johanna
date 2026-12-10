@@ -34,22 +34,22 @@ from t6_fixtures import FRESH, trend_bars
 from test_market_analysis import RETRIEVED, FakeLive, FixedClock, service
 from test_window_validation import snapshot
 
-from johanna.analysis import strategy_interface as si
-from johanna.analysis import strategy_records as sr
-from johanna.analysis import strategy_trend
-from johanna.analysis.continuity import TIMEFRAME_SECONDS
-from johanna.analysis.decision import (
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis import strategy_records as sr
+from johanna.intelligence.analysis import strategy_trend
+from johanna.intelligence.analysis.continuity import TIMEFRAME_SECONDS
+from johanna.intelligence.analysis.decision import (
     DECISION_VERSION,
     capture_analysis,
     evaluate_market_snapshot_with_validation,
 )
-from johanna.analysis.features import iso_utc, parse_utc
-from johanna.analysis.strategies import evaluate_strategies
-from johanna.analysis.strategy_context import build_context, unavailable
-from johanna.analysis.strategy_contract import STRATEGY_IDS
-from johanna.autonomy import decide_execution
-from johanna.decision_journal import analysis_record
-from johanna.strategy_coordination import coordinate
+from johanna.intelligence.analysis.features import iso_utc, parse_utc
+from johanna.intelligence.analysis.strategies import evaluate_strategies
+from johanna.intelligence.analysis.strategy_context import build_context, unavailable
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS
+from johanna.intelligence.strategy_coordination import coordinate
+from johanna.persistence.decision_journal import analysis_record
+from johanna.risk.autonomy import decide_execution
 
 BASELINE = Path(__file__).parent / "fixtures" / "tc_regression_baseline_2026-11-26.json"
 TC = "trend_continuation"
@@ -404,10 +404,25 @@ def test_other_strategies_and_coordination_are_unaffected(
     assert _digest(coordination_as_v1(coordination)) == before["coordination"]["digest"]
 
 
+# D16 (2026-12-05) declared change: the coordinator's cost note is presentation-only wording that
+# names the Risk Engine's actual cost source (the user-approved cost-policy registry, read
+# through ProductionCostGate) instead of the module constant. The baseline was captured with
+# ``COST_TERMS`` empty, so its note is the "empty" wording below.
+COST_NOTE_D16 = (
+    "costs are verified by Phase 4 per proposal from the user-approved cost-policy registry; "
+    "without current approved terms a proposal is UNVERIFIED and cannot be approved"
+)
+COST_NOTE_BASELINE = (
+    "production cost terms are empty: every Phase 4 proposal is UNVERIFIED and none can be approved"
+)
+
+
 def coordination_as_v1(coordination: dict[str, Any]) -> dict[str, Any]:
     """The v1-equivalent of a v2 coordination: exactly the declared v2 additions undone
     (``coordination_version`` 2 -> 1 and the ``evaluation_integrity`` block), each checked
-    first. On the regression set every strategy is reliably evaluated (integrity complete)."""
+    first. On the regression set every strategy is reliably evaluated (integrity complete).
+    The D16 cost-note wording is mapped back to the baseline wording, checked first: the
+    restriction must carry exactly the D16 note, and only that exact text is replaced."""
     out = copy.deepcopy(coordination)
     assert out["coordination_version"] == 2
     integrity = out.pop("evaluation_integrity")
@@ -415,6 +430,11 @@ def coordination_as_v1(coordination: dict[str, Any]) -> dict[str, Any]:
     assert [row["strategy_id"] for row in integrity["results"]] == list(STRATEGY_IDS)
     assert out["final"]["state"] != "EVALUATION_INCOMPLETE"
     out["coordination_version"] = 1
+    assert out["restrictions"]["costs"] == COST_NOTE_D16
+    out["restrictions"]["costs"] = COST_NOTE_BASELINE
+    out["final"]["reasons"] = [
+        reason.replace(COST_NOTE_D16, COST_NOTE_BASELINE) for reason in out["final"]["reasons"]
+    ]
     return out
 
 

@@ -18,8 +18,8 @@ from pathlib import Path
 import pytest
 from test_history_exports import H1_SPRING, UTC_CLOCK, render, trading_opens
 
-from johanna.adapters.mt5 import ServerClock
-from johanna.history_exports import (
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.research.history_exports import (
     ESTABLISHED,
     INCONSISTENT,
     UNKNOWN,

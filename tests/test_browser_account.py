@@ -165,10 +165,15 @@ def test_no_execution_controls_or_identifiers(page, tmp_path) -> None:
 def test_account_polling_runs_only_on_its_page(page, tmp_path) -> None:
     fake = FakeMT5(symbols=cent_symbols())
     with _serve(tmp_path, fake=fake) as (url, app):
-        _load(page, url, "overview")
+        # Market Operations (the former Overview) performs no account read at all.
+        _load(page, url, "market-ops")
         time.sleep(1.5)
         assert page.evaluate("livePollingState().account.requests") == 0
         assert app.account.reads == 0
+        # Trader Home (2026-12-09) reads the account summary once on open; it never polls.
+        _load(page, url, "overview")
+        time.sleep(1.5)
+        assert page.evaluate("livePollingState().account.requests") == 0
         page.click('#primary-nav [data-page="account"]')
         page.wait_for("document.querySelector('#instrument-table') !== null", timeout=15)
         assert page.evaluate("livePollingState().account.scheduled") is True
@@ -186,3 +191,31 @@ def test_phone_width_has_no_page_overflow(page, tmp_path) -> None:
             "document.documentElement.scrollWidth - document.documentElement.clientWidth"
         )
         assert overflow <= 0
+
+
+def test_trader_summary_is_plain_and_each_fact_appears_once(page, tmp_path) -> None:
+    """Redesign 2026-12-10: a plain summary (account figures, status, margin safety, one card
+    per instrument) above the full MT5 detail, which stays available in a disclosure (open for
+    administrators). Prices and spreads are not repeated here."""
+    fake = FakeMT5(symbols=cent_symbols())
+    with _serve(tmp_path, fake=fake) as (url, _):
+        _open(page, url)
+        page.wait_for("document.querySelector('#account-summary') !== null")
+        labels = page.evaluate(
+            "[...document.querySelectorAll('#account-summary .tr-stat-label')]"
+            ".map(e => e.textContent)"
+        )
+        assert labels == ["Balance", "Equity", "Free margin", "Margin in use", "Leverage"]
+        assert "100 USC = 1 USD" in page.text("#account-currency")
+        status = page.text("#account-status")
+        assert "Trading is allowed on this account" in status
+        assert "Account figures add up" in status
+        assert "starts closing positions" in page.text("#account-safety")
+        cards = page.evaluate("document.querySelectorAll('[data-instrument-card]').length")
+        assert cards == 3
+        eur = page.text('[data-instrument-card="EURUSD"]')
+        assert "EUR/USD" in eur and "Value of 1 pip" in eur and "Open for trading" in eur
+        assert "Bid" not in page.text("#account-instruments")  # prices live on Trading
+        # the full detail is kept, open for an administrator
+        assert page.evaluate("document.querySelector('#account-technical').open")
+        assert page.evaluate("document.querySelector('#instrument-table') !== null")

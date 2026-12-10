@@ -16,18 +16,8 @@ import pytest
 from replay_cli import run_cli
 from replay_fixtures import ENTRY, bars_with
 
-import johanna.replay_registry as registry_mod
-from johanna.replay import (
-    FROZEN_PROTOCOL,
-    CostAssumptions,
-    ExperimentConfig,
-    ProtectedPeriodError,
-    RegisteredRun,
-    run_replay,
-)
-from johanna.replay.config import DEFAULT_INSTRUMENTS
-from johanna.replay.identity import experiment_id
-from johanna.replay_registry import (
+import johanna.persistence.replay_registry as registry_mod
+from johanna.persistence.replay_registry import (
     DuplicateRunError,
     RegistrationError,
     claim_run,
@@ -38,6 +28,16 @@ from johanna.replay_registry import (
     register,
     registrations,
 )
+from johanna.research.replay import (
+    FROZEN_PROTOCOL,
+    CostAssumptions,
+    ExperimentConfig,
+    ProtectedPeriodError,
+    RegisteredRun,
+    run_replay,
+)
+from johanna.research.replay.config import DEFAULT_INSTRUMENTS
+from johanna.research.replay.identity import experiment_id
 
 ROOT = Path(__file__).resolve().parent.parent
 OOS = FROZEN_PROTOCOL.out_of_sample

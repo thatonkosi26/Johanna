@@ -1146,6 +1146,55 @@ The Gate8 review's F2 correction is in §6.13 and §7, and its F3 (TC suite leve
 
 **Assessment:** Day 16 AC2 is **MET for the current tree**, after Gate9: completed passing full runs gate2, gate4, gate5, gate6, gate7, gate8 and gate9, each on its own tree; gate3 did not complete. Gate9's market-analysis binding is implemented, tested and independently reviewed. Residual risk: `ERR_NO_BUFFER_SPACE` is not permanently resolved. Phase 3 remains **NOT ACCEPTED**: acceptance is the user's decision.
 
+### 6.15 G9R-I1: analysis bound to the request (2026-12-08, later hardening; after Phase 3 acceptance)
+
+**Context.** Phase 3 was accepted by the user on 4 December 2026 (DD-34) with G9R-I1 carried as an accepted limitation ("later hardening"). The 7 December handover (R2) authorised confirming and fixing it. This is a post-acceptance hardening change; it does not reopen the accepted Phase 3 scope and changes no strategy, version, parameter, coordinator rule, cost term or risk-policy value.
+
+**Gap confirmed in source.** Gate9 binds every strategy result to the T6 result it is filed in, but nothing compared that T6 result (or its envelope) with the requested market. `RiskService.proposal` requests the analysis for exactly the requested pair and timeframe, but `RiskService.assess` (decision cycle, shadow) receives the analysis from its caller. A mutation test shows the gap was real: a GBPUSD analysis consistently re-labelled through the suite and every record (so Gate8 and Gate9 accept it), requested as EURUSD, reached `APPROVED_FOR_MANUAL_REVIEW` with the check disabled (`test_without_the_check_the_foreign_analysis_would_be_approved`).
+
+**Correction.** `risk_engine._analysis_identity_blocks` (check `analysis_identity`, area `data`, category `INPUT_UNAVAILABLE`):
+- the envelope's and the T6 result's `symbol` and `timeframe` must equal the requested internal pair and timeframe exactly (no case folding);
+- a contradiction is `failed` (REJECTED); a missing, empty or non-string identity is `unverified` (fail closed); a contradiction is reported in preference to a missing field;
+- it runs after `analysis_fresh` and `analysis_timeframe` (a request whose own timeframe has no candle length is still refused by `analysis_timeframe` first) and before every strategy branch, coordination, construction and sizing; a passing check is recorded.
+
+~~`RISK_ENGINE_VERSION` stays 8, following the Gate8/Gate9 precedent.~~ **Superseded 2026-12-09 (F6): `RISK_ENGINE_VERSION` is now 9** (see the F6 paragraph below). All production callers were checked: the decision cycle analyses the resolved pair and `assess` resolves the same pair; shadow iterates pair keys and already checks envelope identity itself; `RiskInputs` is constructed only in `RiskService`.
+
+**Tests.** `tests/test_g9r_i1_analysis_identity.py` (38): genuine pass (pair and broker-symbol requests), consistent foreign symbol/timeframe analyses refused before coordination with nothing constructed, the mutation test, `assess` for all four strategies, single-field contradictions in envelope or result, exact comparison, missing/malformed values (unverified), precedence, and an unavailable analysis unchanged.
+
+**Fixture corrections (test defects exposed by the new invariant, no assertion weakened).** As this document recorded (§7, Gate9 limits), some tests paired an analysis of one market with a request for another:
+- `tests/risk_fixtures.envelope` gained `timeframe=`, which re-labels the envelope, T6 result, suite and records consistently, exactly as `symbol=` already did;
+- `tests/test_p628_phase4_targets.py` (24 parametrised cases) now builds the analysis for the requested H4/D1 timeframe;
+- `tests/test_risk_engine.py::test_gbpusd_sell_uses_the_bid_and_mirrored_levels` and two `tests/test_risk_corrections.py` tests now pass a GBPUSD analysis for their GBPUSD request.
+- `tests/test_p6_corrective.py`: `test_h2_engine_counts_the_d1_entry_window_deterministically` now supplies a D1 analysis for its D1 request, and `test_m1_three_instrument_record_works_for_every_instrument_in_the_engine` a GBPUSD analysis for its GBPUSD request (found by the first full 3.13 run on the modified tree).
+
+In total 29 existing tests were corrected this way; every one had paired an analysis of one market with a request for another, and every assertion is unchanged.
+
+**Independent review (D2b, 2026-12-08).** A separate reviewer gave verdict B (minor findings only): no false refusal on any production path (callers traced: the proposal API, the decision cycle and shadow evaluation), and no bypass. Fixes:
+- F1: on an identity refusal, `_setup` now drops the foreign analysis's `setup` evidence, so nothing from another market is journaled under the request.
+- F4: added mutation tests (timeframe-only, and the assess path for all four strategies) and exact-comparison cases (whitespace and case variants are contradictions). The file now holds 43 tests.
+
+Open items:
+- F2 (category fallback, consistent with `analysis_timeframe`) and F3 (non-deciding labels are not identity-checked) are recorded as limitations.
+- F6 was resolved on 2026-12-09 under the closure directive (below).
+
+**F6 — version decision (2026-12-09): `RISK_ENGINE_VERSION` 8 → 9.**
+- **Behaviour:** the function's output changes for a defined class of inputs. An envelope or T6 result labelled with another symbol or timeframe, or carrying a contradicting snapshot or broker symbol, was constructible and approvable under v8 (proven by the mutation tests) and is REJECTED under v9. A missing identity is UNVERIFIED. The refused result also lost its `setup` block (F1).
+- **Precedent:** v6 (D-1) and v7 (H-1) were bumped for adding a class of refusal. The Gate8/Gate9 "no bump" precedent cited on 2026-12-08 cannot be established from history (same commit as the v7→v8 bump), so it does not justify keeping 8.
+- **Decision identity:** the version is part of every risk result, the shadow `dedup_key` (`|r9`), the `risk_version` column and the replay configuration fingerprint. Recording v8 for v9 behaviour would misattribute results.
+- **Re-keying consequence (verified):** shadow scheduling resumes after the latest recorded window close per symbol and timeframe, whatever the version (`_ensure_windows`). No window recorded under r8 is re-created or re-evaluated, r8 rows keep `risk_version` 8, and only windows after deployment carry r9. Test: `test_shadow_evaluation.py::test_a_risk_version_change_never_re_creates_recorded_windows`. Analyses spanning the change should split by `risk_version`.
+- **Replay:** the experiment configuration fingerprint changes. No canonical registration exists (D11 pending), so nothing registered is affected.
+- **Tests and compatibility:** three version pins updated (`test_p62a_risk`, `test_p7_api_persistence`, `test_p7_risk_intelligence`). The journal CHECK (`risk_engine_version >= 2`) is satisfied; no migration.
+
+**F3 — related identity consistency (2026-12-09).** Where both are present, the envelope's `snapshot.snapshot_id` must equal the T6 result's `inputs.snapshot_id`. The T6 result's `broker_symbol` must equal the instrument's broker symbol. A contradiction is an `analysis_identity` failure, which also removes the earlier possibility that the displayed setup snapshot differed from the analysed one. Absent values are not compared.
+- Production envelopes satisfy both: market analysis builds the snapshot summary and the T6 inputs from the same snapshot.
+- One fixture defect was found and corrected: `risk_fixtures.envelope(symbol=…)` did not relabel `result.broker_symbol`.
+- 4 new tests (47 at that point); after the final-review fix (2 more), 49 collected tests in the file.
+- Suite labels and HTF context remain uncompared (they decide nothing; Gate9 binds each record to the result).
+
+Details: `docs/JOHANNA_LEDGER_RECONCILIATION_2026-12-08.md` §9.
+
+**Status.** Implemented (source), tested (synthetic), independently reviewed (2026-12-08) with findings fixed; final review of F3/F6: ledger §13. **Not accepted; not deployed** (the running backend predates it; deployment is the user's restart, D3). Regression evidence: `docs/JOHANNA_LEDGER_RECONCILIATION_2026-12-08.md` §3 and §13.4 (one clean full run per interpreter, reduced from three at the user's direction); status §12.
+
 ## 7. Limitations
 
 - Synthetic data only. Nothing here measures trading effectiveness, frequencies or profitability. All Phase 3 test evidence is synthetic; none of it is empirical.
@@ -1164,6 +1213,6 @@ The Gate8 review's F2 correction is in §6.13 and §7, and its F3 (TC suite leve
   - ~~*Analysis binding.* A result consistently re-labelled with another symbol, timeframe or context id passed the contract (Gate8 independent review, F1).~~ **Resolved by Gate9 (§3.6, §6.14):** Phase 4 binds every result to the analysis.
 - **Gate9 remaining limits (market-analysis binding):**
   - *The suite's context id is the suite's own claim.* Phase 4 binds every result's `market_context_ref.context_id` to the suite's `context_id`. It does not recompute that id, which would require rebuilding the strategy context from T6 internals not carried in the envelope. The suite itself is bound to the analysis by snapshot id and candle (`as_of_utc`).
-  - *Analysis versus request.* Phase 4 binds results to the analysis it received. It does not compare that analysis's own symbol or timeframe with the requested symbol and timeframe; the service requests the analysis for exactly those. Many existing tests deliberately pair an EURUSD envelope with a GBPUSD request, so adding that check was outside this correction's scope (not changed). This is a separate, deferred Phase 4 hardening item (independent review G9R-I1, register row 38), not part of the F1 correction.
+  - ~~*Analysis versus request.*~~ **Resolved by G9R-I1 (§6.15, 2026-12-08): Phase 4 now refuses an analysis whose symbol or timeframe differs from the request.** Original text: Phase 4 binds results to the analysis it received. It does not compare that analysis's own symbol or timeframe with the requested symbol and timeframe; the service requests the analysis for exactly those. Many existing tests deliberately pair an EURUSD envelope with a GBPUSD request, so adding that check was outside this correction's scope (not changed). This is a separate, deferred Phase 4 hardening item (independent review G9R-I1, register row 38), not part of the F1 correction.
   - *Exact timestamps.* `as_of_utc` must match the canonical serialisation exactly. Another serialisation of the same instant (`+00:00`) is refused, as every existing comparison already does.
   - *Unavailable contexts.* Results whose context was unavailable (R1/R2 windows) record no symbol, timeframe or time, so their binding cannot be verified and fails closed. Phase 4 refuses such analyses before the scan in any case (T6 decision, or the strategy's own not-evaluable status), so those refusals are unchanged (`test_control_an_unavailable_context_is_refused_before_the_scan_as_before`).

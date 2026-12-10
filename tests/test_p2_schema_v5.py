@@ -22,12 +22,12 @@ from test_journal_store import started as _started
 from test_shadow_evaluation import CANDIDATE_UNVERIFIED, RISK_UNVERIFIED, Analysis, Clock
 from test_shadow_intents import H13, KeyedRisk
 
-from johanna import journal_store as js
-from johanna.adapters.mt5 import ServerClock
-from johanna.decision_journal import DecisionJournal
-from johanna.journal_store import DB_NAME, KEY_NAME, JournalStore, validate_pair
-from johanna.shadow_evaluation import ShadowEvaluationService
-from johanna.trade_logbook import TradeLogbook
+from johanna.execution.trade_logbook import TradeLogbook
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.intelligence.shadow_evaluation import ShadowEvaluationService
+from johanna.persistence import journal_store as js
+from johanna.persistence.decision_journal import DecisionJournal
+from johanna.persistence.journal_store import DB_NAME, KEY_NAME, JournalStore, validate_pair
 
 V4 = js.MIGRATIONS[:4]
 V5 = js.MIGRATIONS[:5]
@@ -159,7 +159,9 @@ def build_v4(path: Path) -> dict:
     analysis, risk = Analysis(), KeyedRisk()
     analysis.clock = clock
     analysis.env, risk.result = CANDIDATE_UNVERIFIED, RISK_UNVERIFIED
-    shadow = ShadowEvaluationService(store, journal, analysis, risk, ServerClock(), clock=clock)
+    shadow = ShadowEvaluationService(
+        store, journal, analysis, risk, ServerClock(), clock=clock, activation_authorised=True
+    )
     shadow.set_enabled(True)  # shadow_scheduler_setting (+ audit)
     clock.now = H13 + timedelta(seconds=30)
     shadow.run_once()  # evaluation_cycle, gate_outcome, shadow_intent, decisions, risk
@@ -560,7 +562,7 @@ def test_a_fresh_journal_is_created_directly_at_v5(tmp_path) -> None:
 def test_readiness_reports_v5_installed_and_flags_a_refused_journal(tmp_path) -> None:
     from test_decision_journal import _app  # noqa: PLC0415
 
-    from johanna.operations import readiness  # noqa: PLC0415
+    from johanna.backend.operations import readiness  # noqa: PLC0415
 
     app = _app(tmp_path / "ok")
     app.start()

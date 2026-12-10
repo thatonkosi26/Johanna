@@ -20,12 +20,11 @@ from test_journal_store import raw, started
 from test_market_analysis import FixedClock, service
 from test_window_validation import snapshot
 
-from johanna import shadow_evaluation as se
-from johanna.adapters.mt5 import ServerClock
-from johanna.decision_journal import DecisionJournal
-from johanna.live_market import BACKGROUND_DEFERRED, MarketUnavailable, in_background
-from johanna.market_analysis import MarketAnalysisService
-from johanna.shadow_evaluation import (
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.integrations.live_market import BACKGROUND_DEFERRED, MarketUnavailable, in_background
+from johanna.intelligence import shadow_evaluation as se
+from johanna.intelligence.market_analysis import MarketAnalysisService
+from johanna.intelligence.shadow_evaluation import (
     DATA_RETRY,
     DEADLINES,
     HISTORY_SLOTS_GATE,
@@ -38,6 +37,7 @@ from johanna.shadow_evaluation import (
     parse_utc,
     t4_fail_codes,
 )
+from johanna.persistence.decision_journal import DecisionJournal
 
 H1 = timedelta(hours=1)
 
@@ -236,6 +236,7 @@ def scheduler(tmp_path, monkeypatch, script, *, peers=None, on_peer_read=None):
         KeyedRisk(),
         ServerClock(),
         clock=lambda: clock["now"],
+        activation_authorised=True,
     )
     service_.set_enabled(True)
     clock["now"] = CLOSE + timedelta(seconds=30)

@@ -25,18 +25,29 @@ from strategy_fixtures import (
 from t6_fixtures import trend_bars
 from test_strategies import BANNED, ctx_br, ctx_ls, ctx_rr, suite_for
 
-from johanna.analysis import strategy_breakout, strategy_range, strategy_sweep, strategy_trend
-from johanna.analysis import strategy_interface as si
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.strategy_context import build_context, unavailable
-from johanna.analysis.strategy_contract import (
+from johanna.intelligence.analysis import (
+    strategy_breakout,
+    strategy_range,
+    strategy_sweep,
+    strategy_trend,
+)
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.strategy_context import build_context, unavailable
+from johanna.intelligence.analysis.strategy_contract import (
     STRATEGY_IDS,
     ContractError,
     UnknownStrategyError,
     result,
 )
-from johanna.analysis.strategy_params import DEFAULT_STRATEGY_PARAMETERS, StrategyParameters
-from johanna.strategy_coordination import coordinate
+from johanna.intelligence.analysis.strategy_params import (
+    DEFAULT_STRATEGY_PARAMETERS,
+    StrategyParameters,
+)
+from johanna.intelligence.strategy_coordination import coordinate
 
 MODULES = {
     "trend_continuation": strategy_trend,
@@ -103,7 +114,7 @@ def test_the_result_builder_refuses_an_unknown_strategy() -> None:
 
 
 def test_versions_and_parameter_sets() -> None:
-    from johanna.analysis.decision import DECISION_VERSION  # noqa: PLC0415
+    from johanna.intelligence.analysis.decision import DECISION_VERSION  # noqa: PLC0415
 
     assert si.spec("trend_continuation").version == DECISION_VERSION
     assert si.spec("trend_continuation").parameter_set == "t6-decision-parameters-r2.5"
@@ -150,7 +161,7 @@ def test_the_interface_only_adds_contract_fields(sid, live) -> None:
 
 
 def test_trend_continuation_mapping_is_unchanged_by_the_move(live) -> None:
-    from johanna.analysis.strategies import trend_continuation  # noqa: PLC0415
+    from johanna.intelligence.analysis.strategies import trend_continuation  # noqa: PLC0415
 
     t6, ctx, _ = live
     assert trend_continuation is strategy_trend.evaluate

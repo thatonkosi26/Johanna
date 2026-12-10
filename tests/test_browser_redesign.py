@@ -1,5 +1,6 @@
-"""UI/UX redesign (2026-12-01) in a real browser: the collapsible eight-destination sidebar,
-workspace tabs, the Strategies evidence drawer, the Configuration workspace (save with confirmation,
+"""UI/UX redesign in a real browser: the floating navbar per workspace, the More sheet and
+workspace switch, the Strategies evidence drawer, the Configuration workspace (save with
+confirmation,
 versions, validation errors shown and nothing written, version conflicts, saved-vs-active labels,
 the consecutive-loss rule shown as not yet active), Trading Sessions countdowns, layout without
 horizontal overflow, and the safety guarantees (saving changes no enforced policy, starts nothing).
@@ -104,63 +105,73 @@ def _save_and_confirm(page) -> None:
 
 
 # ====================================================================== shell
-def test_sidebar_collapses_persists_and_expands(browser, tmp_path) -> None:
+def test_navbar_follows_workspace_and_marks_current(browser, tmp_path) -> None:
+    """The floating navbar shows the five destinations of the current workspace (Admin or
+    Trader), marks the current one and survives a real reload."""
+    navbar = (
+        "[...document.querySelectorAll('#navbar [data-nav-target]')].map(e => e.dataset.navTarget)"
+    )
+    current = "document.querySelector('#navbar [aria-current=\"page\"]')?.dataset.navTarget ?? null"
     with _serve(tmp_path, fake=make_fake()) as (url, _):
-        _load(browser, url)
-        browser.evaluate("localStorage.removeItem('johanna.sidebar.collapsed.v1')")
-        _reload(browser, url, "overview")
-        shell_collapsed = "document.querySelector('#app-shell').classList.contains('nav-collapsed')"
-        assert browser.evaluate(shell_collapsed) is False
-        assert _attr(browser, "#nav-collapse", "aria-expanded") == "true"
-        browser.click("#nav-collapse")
-        assert browser.evaluate(shell_collapsed) is True
-        assert _attr(browser, "#nav-collapse", "aria-expanded") == "false"
-        # icons only, every destination still reachable and named for assistive technology
-        titles = browser.evaluate(
-            "[...document.querySelectorAll('#primary-nav [data-nav-section] > .nav-link')]"
-            ".map(e => e.getAttribute('title'))"
-        )
-        assert titles == [
-            "Overview", "Market Analysis", "Opportunities", "Positions", "Trade History",
-            "Strategies", "Performance", "Configuration",
+        _load(browser, url, "admin")
+        assert browser.evaluate(navbar) == [
+            "admin", "users", "strategies", "configuration", "control",
         ]  # fmt: skip
-        _reload(browser, url, "config-risk")  # survives a real reload on another page
-        assert browser.evaluate(shell_collapsed) is True
-        browser.click("#nav-collapse")
-        assert browser.evaluate(shell_collapsed) is False
-        _reload(browser, url, "overview")
-        assert browser.evaluate(shell_collapsed) is False
+        assert browser.evaluate(current) == "admin"
+        # every navbar destination has an accessible name
+        assert browser.evaluate(
+            "[...document.querySelectorAll('#navbar .navbar-item')]"
+            ".every(e => (e.getAttribute('aria-label') || e.textContent).trim().length > 0)"
+        )
+        _reload(browser, url, "config-risk")  # a configuration page keeps its section marked
+        assert browser.evaluate(navbar)[0] == "admin"
+        assert browser.evaluate(current) == "configuration"
+        _reload(browser, url, "overview")  # trader-first redesign (2026-12-09)
+        # minimalist redesign (2026-12-10): the Trading workspace (chart + ticket) joins the
+        # navbar; Markets moves under More
+        assert browser.evaluate(navbar) == [
+            "overview", "order", "trading", "positions", "history",
+        ]  # fmt: skip
+        assert browser.evaluate(current) == "overview"
 
 
-def test_section_head_and_workspace_tabs_navigate(browser, tmp_path) -> None:
+def test_more_sheet_sections_and_workspace_switch(browser, tmp_path) -> None:
+    """The More sheet groups every page of the workspace; the profile menu switches an
+    administrator between the Admin and Trader workspaces."""
     with _serve(tmp_path, fake=make_fake()) as (url, _):
-        _load(browser, url)
-        browser.click('[data-nav-head="configuration"]')
-        browser.wait_for("location.hash === '#configuration'")
-        assert _text(browser, ".page-heading h1") == "Trading Profile"
-        tabs = browser.evaluate(
-            "[...document.querySelectorAll('.section-tabs .section-tab')]"
-            ".map(t => t.dataset.tabPage)"
+        _load(browser, url, "admin")
+        browser.click("#navbar [data-sheet-toggle]")
+        browser.wait_for("document.querySelector('#workspace-sheet').hidden === false")
+        sections = browser.evaluate(
+            "[...document.querySelectorAll('#primary-nav [data-nav-section]')]"
+            ".map(e => e.dataset.navSection)"
         )
-        assert tabs == [
-            "configuration", "config-risk", "config-sessions", "config-management",
-            "config-restrictions", "control", "evidence", "settings",
-        ]  # fmt: skip
-        assert (
-            browser.evaluate(
-                "document.querySelector('.section-tab[aria-current=\"page\"]').dataset.tabPage"
-            )
-            == "configuration"
+        assert {"admin", "users", "configuration", "operations"} <= set(sections)
+        pages = browser.evaluate(
+            "[...document.querySelectorAll('#primary-nav [data-page]')].map(e => e.dataset.page)"
         )
-        # tabs are links (no action controls), so a click is ordinary navigation
-        assert browser.evaluate("document.querySelector('.section-tab').tagName") == "A"
-        browser.click('.section-tab[data-tab-page="config-sessions"]')
+        assert {"users", "audit", "config-sessions", "control"} <= set(pages)
+        # Escape closes the sheet without navigating
+        browser.evaluate(
+            "document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"
+        )
+        browser.wait_for("document.querySelector('#workspace-sheet').hidden === true")
+        assert browser.evaluate("location.hash") == "#admin"
+        browser.click("#navbar [data-sheet-toggle]")
+        browser.wait_for("document.querySelector('#workspace-sheet').hidden === false")
+        browser.click('#primary-nav [data-page="config-sessions"]')
         _wait_heading(browser, "Trading Sessions")
-        browser.click('.section-tab[data-tab-page="control"]')
-        _wait_heading(browser, "System & Safeguards")
-        # a single-page destination has no tab row
-        _load(browser, url, "strategies")
-        assert _count(browser, ".section-tabs .section-tab") == 0
+        assert browser.evaluate("document.querySelector('#workspace-sheet').hidden")
+        # profile menu: Admin -> Trader workspace and back
+        browser.click("#profile-button")
+        assert _text(browser, "[data-workspace-switch] span") == "Open Trader workspace"
+        browser.click("[data-workspace-switch]")
+        browser.wait_for("location.hash === '#overview'")
+        assert browser.evaluate("document.querySelector('#admin-band').hidden")
+        browser.click("#profile-button")
+        assert _text(browser, "[data-workspace-switch] span") == "Open Admin workspace"
+        browser.click("[data-workspace-switch]")
+        browser.wait_for("location.hash === '#admin'")
 
 
 def test_strategy_evidence_drawer_opens_and_closes(browser, tmp_path) -> None:
@@ -232,14 +243,14 @@ def test_unconfigured_state_then_approved_profile_saved_as_version_one(browser, 
         assert json.loads(posts[0][2])["expected_version"] is None
         saved = app.trading_config.latest()
         assert saved["version"] == 1 and saved["config"]["risk"]["risk_per_trade_pct"] == 1
-        # saved-versus-active: each requested value against the fixed backend policy
-        assert _status(browser, "risk.risk_per_trade_pct") == "conflict"
-        assert _status(browser, "risk.risk_capital_reference") == "conflict"
-        assert _status(browser, "risk.min_reward_risk") == "matches_active"
+        # owner decision 2026-12-10 (full override): the saved risk values are applied
+        assert _status(browser, "risk.risk_per_trade_pct") == "enforced"
+        assert _status(browser, "risk.risk_capital_reference") == "enforced"
+        assert _status(browser, "risk.min_reward_risk") == "enforced"
         assert _status(browser, "risk.max_aggregate_open_risk_pct") == "awaiting_approval"
-        # Phase 7: enforced (fixed 4); the saved 5 conflicts with it
-        assert _status(browser, "risk.max_open_positions") == "conflict"
-        assert "0.5%" in _text(browser, '[data-cfg-row="risk.risk_per_trade_pct"] .field-active')
+        assert _status(browser, "risk.max_open_positions") == "enforced"
+        active = _text(browser, '[data-cfg-row="risk.risk_per_trade_pct"] .field-active')
+        assert "Enforced" in active and "built-in 0.5" in active
         assert "Saved as version 1" in _text(browser, "#config-message")
         # it survives a real reload
         _reload(browser, url, "configuration")
@@ -307,30 +318,33 @@ def test_version_conflict_is_refused_and_reported(browser, tmp_path) -> None:
         assert _status(browser, "restrictions.weekly_loss_limit_pct") == "unconfigured"
 
 
-def test_consecutive_loss_rule_is_shown_as_not_yet_active(browser, tmp_path) -> None:
+def test_consecutive_loss_rule_is_shown_as_enforced(browser, tmp_path) -> None:
+    # Owner decision (2026-12-10): the rule is enforced by the guardrails from broker-verified
+    # MT5 outcomes. The configuration page shows the rule and its status; the live count is
+    # evaluated by the guardrails (Risk Protection), never invented here.
     with _serve(tmp_path, fake=make_fake()) as (url, app):
         app.trading_config.save(APPROVED, None)
         _load(browser, url, "config-risk")
         browser.wait_for(CONFIG_LOADED)
         panel = _text(browser, "#config-consecutive-loss")
-        assert "Not yet active — awaiting approval" in panel
+        assert "Enforced" in panel and "awaiting approval" not in panel
         assert "00:00 SAST" in panel and "break-even is not a loss" in panel
         state = _text(browser, "#consecutive-loss-state")
-        assert "Not available — no verified outcomes" in state
-        assert "Not evaluated" in state  # never "Blocked" / "Not blocked" from unverified data
+        assert "Evaluated live — see Risk Protection" in state
+        assert "Not evaluated here" in state  # never "Blocked" / "Not blocked" from no data
         metrics = browser.evaluate(
             "Object.fromEntries([...document.querySelectorAll('#consecutive-loss-state .metric')]"
             ".map(m => [m.querySelector('.metric-label').textContent.trim(),"
             " m.querySelector('.metric-value').textContent.trim()]))"
         )
-        assert metrics["Consecutive losses"] == "Not available — no verified outcomes"
-        assert metrics["Third-trade allowance"] == "Not available — no verified outcomes"
-        assert metrics["New entries"] == "Not evaluated"
-        assert metrics["Outcomes verified"] == "No"
+        assert metrics["Consecutive losses"] == "Evaluated live — see Risk Protection"
+        assert metrics["Third-trade allowance"] == "Evaluated live — see Risk Protection"
+        assert metrics["New entries"] == "Not evaluated here"
+        assert "broker-verified" in metrics["Outcome source"]
         assert _text(browser, "#consecutive-loss-reset").endswith("00:00 SAST")
 
 
-def test_saving_changes_no_enforced_policy_and_starts_nothing(browser, tmp_path) -> None:
+def test_saving_applies_the_risk_settings_and_starts_nothing(browser, tmp_path) -> None:
     with _serve(tmp_path, fake=make_fake()) as (url, app):
         _load(browser, url, "config-risk")
         browser.wait_for(CONFIG_LOADED)
@@ -349,10 +363,13 @@ def test_saving_changes_no_enforced_policy_and_starts_nothing(browser, tmp_path)
         after = browser.evaluate(
             "fetch('/api/configuration').then(r => r.json()).then(p => JSON.stringify(p.active))"
         )
-        assert after == before
+        # owner decision 2026-12-10 (full override): the saved risk settings now apply
+        assert json.loads(before)["risk_per_trade_pct"] == 0.5  # built-in before saving
         active = json.loads(after)
-        assert active["risk_per_trade_pct"] == 0.5 and active["daily_risk_limit_pct"] == 2.0
-        assert active["risk_capital_reference"] == "equity" and active["min_reward_risk"] == 2.0
+        assert active["risk_per_trade_pct"] == 1.0 and active["daily_risk_limit_pct"] == 2.0
+        assert active["risk_capital_reference"] == "balance" and active["min_reward_risk"] == 2.0
+        assert active["max_open_positions"] == 5
+        # ...and saving still starts nothing and enables no execution
         readiness_after = browser.evaluate(
             "fetch('/api/operations/readiness').then(r => r.json())"
             ".then(p => JSON.stringify([p.services.execution, p.scheduler?.enabled ?? null,"
@@ -399,8 +416,9 @@ def test_trading_sessions_show_three_zones_and_tick(browser, tmp_path) -> None:
 
 
 def test_overview_shows_session_summary(browser, tmp_path) -> None:
+    # The session summary card lives on Market Operations (the former Overview, 2026-12-09).
     with _serve(tmp_path, fake=make_fake()) as (url, _):
-        _load(browser, url)
+        _load(browser, url, "market-ops")
         browser.wait_for("document.querySelector('[data-session-summary=\"london\"]') !== null", 20)
         summary = _text(browser, "#overview-sessions-card")
         assert "London" in summary and "New York" in summary and "SAST" in summary
@@ -425,54 +443,5 @@ def test_new_pages_have_no_horizontal_overflow(browser, tmp_path, width, height,
             browser.set_viewport(1600, 1000)
 
 
-def test_public_landing_demo_auth_and_logout(browser, tmp_path) -> None:
-    with _serve(tmp_path, fake=make_fake()) as (url, _):
-        browser.open(url)
-        assert browser.wait_for("document.querySelector('.landing-page') !== null")
-        assert "Trade with clarity." in _text(browser, ".hero h1")
-        assert _count(browser, ".landing-page .public-icon") >= 15
-        assert _count(browser, ".feature-icon svg") == 4
-        browser.click('a[href="#features"]')
-        assert browser.evaluate("location.hash === '#features'")
-        assert browser.evaluate(
-            "document.querySelector('#features').getBoundingClientRect().top < innerHeight"
-        )
-
-        # Protected dashboard destinations send unauthenticated visitors to sign in.
-        browser.open(f"{url}#overview")
-        assert browser.wait_for("location.hash === '#signin'")
-        assert browser.wait_for("document.querySelector('#signin-form') !== null")
-        assert browser.evaluate("document.querySelector('.auth-back .public-icon') !== null")
-        assert browser.evaluate("document.querySelector('[data-toggle-password] svg') !== null")
-        browser.click("[data-toggle-password]")
-        assert browser.evaluate("document.querySelector('[name=\"password\"]').type === 'text'")
-        browser.click("[data-toggle-password]")
-        assert browser.evaluate("document.querySelector('[name=\"password\"]').type === 'password'")
-        browser.evaluate(
-            "document.querySelector('[name=\"username\"]').value = 'wrong@example.com';"
-            "document.querySelector('[name=\"password\"]').value = 'wrong';"
-            "document.querySelector('#signin-form').requestSubmit();"
-        )
-        assert "incorrect" in _text(browser, "#auth-message").lower()
-
-        browser.evaluate(
-            "document.querySelector('[name=\"username\"]').value = 'johanna@admin.com';"
-            "document.querySelector('[name=\"password\"]').value = '@Thato2607#';"
-            "document.querySelector('#signin-form').requestSubmit();"
-        )
-        browser.wait_for("location.hash === '#overview'")
-        _wait_heading(browser, "Overview")
-        browser.click("#logout-button")
-        assert browser.wait_for("location.hash === '#home'")
-        assert browser.wait_for("document.querySelector('.landing-page') !== null")
-
-        browser.open(f"{url}#signup")
-        assert browser.wait_for("document.querySelector('#signup-form') !== null")
-        browser.evaluate(
-            "document.querySelector('[name=\"name\"]').value = 'Demo User';"
-            "document.querySelector('[name=\"username\"]').value = 'demo@example.com';"
-            "document.querySelector('[name=\"password\"]').value = 'secret';"
-            "document.querySelector('[name=\"confirm\"]').value = 'secret';"
-            "document.querySelector('#signup-form').requestSubmit();"
-        )
-        assert "not enabled" in _text(browser, "#auth-message").lower()
+# The public landing page, real sign-in/setup/logout and session expiry are covered in
+# test_browser_auth.py (the former demo sign-in no longer exists).

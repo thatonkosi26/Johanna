@@ -26,18 +26,18 @@ from risk_fixtures import (
 )
 from test_journal_store import Acl
 
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.decision_journal import (
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
+from johanna.persistence.decision_journal import (
     COVERAGE,
     CapturingAnalysis,
     DecisionJournal,
     analysis_record,
 )
-from johanna.journal_store import JournalStore
-from johanna.live_market import LiveMarketService
+from johanna.persistence.journal_store import JournalStore
 
 
 def journal(tmp_path, clock=None) -> DecisionJournal:

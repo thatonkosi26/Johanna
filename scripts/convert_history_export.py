@@ -22,7 +22,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from johanna.history_conversion import (
+from johanna.persistence.replay_registry import inside_protected_data
+from johanna.research.history_conversion import (
     ApprovedRules,
     ConversionBlocked,
     code_fingerprint,
@@ -30,7 +31,6 @@ from johanna.history_conversion import (
     verify_output,
     write_output,
 )
-from johanna.replay_registry import inside_protected_data
 
 
 def main(argv: list[str] | None = None) -> int:

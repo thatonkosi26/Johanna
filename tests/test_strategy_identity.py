@@ -24,17 +24,23 @@ from t6_fixtures import FRESH, trend_bars
 from test_strategies import ctx_br, ctx_ls, ctx_rr
 from test_window_validation import snapshot
 
-from johanna.analysis import strategy_interface as si
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.strategies import evaluate_strategies
-from johanna.analysis.strategy_context import (
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.strategies import evaluate_strategies
+from johanna.intelligence.analysis.strategy_context import (
     RUNTIME_PROVENANCE_FIELDS,
     context_id,
     context_integrity,
     market_content,
 )
-from johanna.analysis.strategy_contract import STRATEGY_IDS, ContractError
-from johanna.analysis.strategy_records import decision_records, validate_decision_record
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS, ContractError
+from johanna.intelligence.analysis.strategy_records import (
+    decision_records,
+    validate_decision_record,
+)
 
 IDS = ("evaluation_id", "candidate_id")
 

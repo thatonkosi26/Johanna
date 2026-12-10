@@ -32,9 +32,9 @@ from risk_fixtures import (
     stack,
 )
 
-from johanna import risk_engine
-from johanna.adapters.mt5 import ServerClock
-from johanna.risk_engine import (
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.risk import risk_engine
+from johanna.risk.risk_engine import (
     APPROVED,
     REJECTED,
     UNVERIFIED,
@@ -43,7 +43,7 @@ from johanna.risk_engine import (
     trading_day_start,
 )
 
-SRC = pathlib.Path(risk_engine.__file__).parent
+SRC = pathlib.Path(risk_engine.__file__).parents[1]  # the johanna package
 
 
 def approved(result: dict) -> None:
@@ -105,7 +105,7 @@ def test_eurusd_buy_is_sized_in_usc_and_approved() -> None:
 
 def test_gbpusd_sell_uses_the_bid_and_mirrored_levels() -> None:
     fake = make_fake(SELL_SYMBOLS)
-    result = propose(fake, envelope("bearish", level=SELL_LEVEL), symbol="GBPUSD")
+    result = propose(fake, envelope("bearish", level=SELL_LEVEL, symbol="GBPUSD"), symbol="GBPUSD")
     approved(result)
     p = result["proposal"]
     assert result["direction"] == "SELL" and result["broker_symbol"] == "GBPUSDc"
@@ -589,7 +589,7 @@ def test_calculators_unavailable_is_unverified() -> None:
 
 
 def risk_engine_unavailable():
-    from johanna.live_market import MarketUnavailable
+    from johanna.integrations.live_market import MarketUnavailable
 
     return MarketUnavailable("timeout", "synthetic")
 
@@ -685,6 +685,8 @@ def test_no_order_function_exists_or_is_called() -> None:
         text = path.read_text(encoding="utf-8")
         for name in FORBIDDEN_CALLS:
             assert name not in text, f"{name} referenced in {path.name}"
+    engine = (SRC / "risk" / "risk_engine.py").read_text(encoding="utf-8")
+    assert not any(name in engine for name in FORBIDDEN_CALLS)
 
 
 def _top_imports(text: str) -> tuple[set[str], set[str]]:
@@ -714,7 +716,7 @@ PURE = {
 
 
 def test_risk_modules_have_no_io_clock_or_providers() -> None:
-    engine = (SRC / "risk_engine.py").read_text(encoding="utf-8")
+    engine = (SRC / "risk" / "risk_engine.py").read_text(encoding="utf-8")
     imported, internal = _top_imports(engine)
     assert imported <= PURE | {"johanna"}
     # P6.2b.1 cost evidence; P6.2b.8 the shared structural-target contract and T6's default
@@ -723,26 +725,33 @@ def test_risk_modules_have_no_io_clock_or_providers() -> None:
     # Gate8 (K1): the shared strategy-result contract, imported at call time (pure analysis
     # package: no I/O, no clock) for Phase 4's independent integrity scan
     assert internal == {
-        "johanna.cost_evidence",
-        "johanna.analysis.targets",
-        "johanna.analysis.features",
-        "johanna.analysis.strategy_interface",
-        "johanna.strategy_coordination",
+        "johanna.risk.cost_evidence",
+        "johanna.intelligence.analysis.targets",
+        "johanna.intelligence.analysis.features",
+        "johanna.intelligence.analysis.strategy_interface",
+        "johanna.intelligence.strategy_coordination",
+        # v10 (2026-12-10): the manual-order request and owner-decision policy (pure; checked
+        # below: standard-library imports only, no internal imports, no clock, no file access)
+        "johanna.risk.manual_order",
     }
-    coordination = (SRC / "strategy_coordination.py").read_text(encoding="utf-8")
+    manual = (SRC / "risk" / "manual_order.py").read_text(encoding="utf-8")
+    imported, internal = _top_imports(manual)
+    assert imported <= PURE and not internal
+    assert ".now(" not in manual and "open(" not in manual and "MetaTrader5" not in manual
+    coordination = (SRC / "intelligence" / "strategy_coordination.py").read_text(encoding="utf-8")
     imported, internal = _top_imports(coordination)
-    assert imported <= PURE | {"johanna"} and internal == {"johanna.risk_engine"}
+    assert imported <= PURE | {"johanna"} and internal == {"johanna.risk.risk_engine"}
     assert ".now(" not in coordination and "open(" not in coordination
-    contract = (SRC / "analysis" / "targets.py").read_text(encoding="utf-8")
+    contract = (SRC / "intelligence" / "analysis" / "targets.py").read_text(encoding="utf-8")
     imported, internal = _top_imports(contract)
     assert imported <= {"__future__", "math", "collections", "numbers", "typing"}
     assert not internal and ".now(" not in contract and "open(" not in contract
-    evidence = (SRC / "cost_evidence.py").read_text(encoding="utf-8")
+    evidence = (SRC / "risk" / "cost_evidence.py").read_text(encoding="utf-8")
     imported, internal = _top_imports(evidence)
     assert imported <= PURE | {"zoneinfo", "re"} and not internal  # IANA rules; no clock
     assert ".now(" not in evidence and "open(" not in evidence
     assert ".now(" not in engine and "open(" not in engine
-    for name in ("risk_engine.py", "risk_service.py"):
+    for name in ("risk/risk_engine.py", "backend/risk_service.py"):
         text = (SRC / name).read_text(encoding="utf-8")
         for token in (
             "urllib",

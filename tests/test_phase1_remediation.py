@@ -19,19 +19,19 @@ from wsgiref.simple_server import make_server
 import pytest
 
 from johanna.__main__ import ExclusiveWSGIServer
-from johanna.adapters.economic_calendar import (
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.backend.data_services import week_start_utc
+from johanna.infrastructure.config import AppConfig, ConfigurationError, StorageConfig
+from johanna.infrastructure.instance_lock import InstanceLockError
+from johanna.infrastructure.logging_config import JsonFormatter
+from johanna.integrations.adapters.economic_calendar import (
     CalendarSnapshot,
     Freshness,
     WeeklySnapshotCache,
     normalize_event,
 )
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, ConfigurationError, StorageConfig
-from johanna.data_services import week_start_utc
-from johanna.instance_lock import InstanceLockError
-from johanna.logging_config import JsonFormatter
-from johanna.market_data import ParquetBarStore
+from johanna.persistence.market_data import ParquetBarStore
 
 NOW = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)  # a Wednesday
 

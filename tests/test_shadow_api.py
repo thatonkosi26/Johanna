@@ -8,10 +8,12 @@ from datetime import UTC, datetime
 from io import BytesIO
 
 import pytest
+from shadow_activation import authorised
 from test_decision_journal import _app, _call
 from test_journal_store import raw
 
-from johanna.api import BackendAPI
+from johanna.backend.api import BackendAPI
+from johanna.intelligence.shadow_evaluation import SchedulerActivationLocked
 
 SATURDAY = datetime(2026, 11, 21, 12, 0, tzinfo=UTC)
 
@@ -68,12 +70,29 @@ def test_status_is_disabled_by_default(app) -> None:
     assert body["next_scheduled_utc"] is None
 
 
-def test_enable_and_disable_persist_across_restart(tmp_path) -> None:
+def test_enabling_is_locked_and_a_stored_enable_never_resumes(tmp_path) -> None:
+    """RD-12: the application builds the scheduler with activation locked. The API refuses to
+    enable it (403, nothing written), and a stored "enabled" from before the lock does not
+    resume it at start-up. Disabling always works."""
     first = _app(tmp_path)
     first.start()
     try:
+        assert first.shadow._activation_authorised is False
+        before = _counts(tmp_path)
         status, body, _ = _post(BackendAPI(first), "/api/shadow/scheduler", {"enabled": True})
-        assert status == "200 OK" and body["enabled"] is True and body["state"] == "running"
+        assert status == "403 Forbidden" and body["error"] == "activation_not_authorised"
+        assert _counts(tmp_path) == before  # no setting row, no audit row
+        with pytest.raises(SchedulerActivationLocked):
+            first.shadow.set_enabled(True)
+        status_body = _call(BackendAPI(first), "/api/shadow/status")[1]
+        assert status_body["enabled"] is False and status_body["state"] == "disabled"
+        assert status_body["activation"] == "locked"
+        # a setting stored before the lock existed
+        with first.journal_store.write() as conn:
+            conn.execute(
+                "INSERT INTO shadow_scheduler_setting(id, enabled, changed_utc, actor) "
+                "VALUES ('01JAAAAAAAAAAAAAAAAAAAAAAA', 1, '2026-11-18T12:00:00Z', 'user')"
+            )
     finally:
         first.stop()
     second = _app(tmp_path)
@@ -81,7 +100,8 @@ def test_enable_and_disable_persist_across_restart(tmp_path) -> None:
     try:
         api = BackendAPI(second)
         body = _call(api, "/api/shadow/status")[1]
-        assert body["enabled"] is True and body["state"] == "running"  # resumed after restart
+        assert body["enabled"] is True and body["state"] == "locked"  # not resumed
+        assert second.shadow._thread is None
         status, body, _ = _post(api, "/api/shadow/scheduler", {"enabled": False})
         assert status == "200 OK" and body["enabled"] is False and body["state"] == "disabled"
     finally:
@@ -156,7 +176,7 @@ def test_reads_never_change_state_and_expose_records(app, tmp_path) -> None:
     # (scheduler_disabled) -- the intermittent failure observed at ~18:00 and ~19:00 UTC.
     # Wednesday 12:30 UTC: every H1/H4/D1 deadline has passed, so no window is owed.
     app.shadow._clock = lambda: datetime(2026, 11, 18, 12, 30, tzinfo=UTC)
-    app.shadow.set_enabled(True)
+    authorised(app.shadow).set_enabled(True)  # simulated approval (RD-12 lock)
     app.shadow.set_enabled(False)
     app.shadow._create_window("EURUSD", "H1", SATURDAY, SATURDAY)  # a weekend window
     api = BackendAPI(app)
@@ -193,8 +213,9 @@ def test_refused_journal_is_503_and_status_reports_blocked(tmp_path) -> None:
         assert body["state"] == "blocked" and body["enabled"] is None
         for path in ("/api/shadow/diagnostics", "/api/shadow/evaluations"):
             assert _call(api, path)[0] == "503 Service Unavailable"
-        status, body, _ = _post(api, "/api/shadow/scheduler", {"enabled": True})
-        assert status == "503 Service Unavailable" and body["error"] == "journal_unavailable"
+        for enabled in (True, False):  # the journal check comes first; nothing is enabled
+            status, body, _ = _post(api, "/api/shadow/scheduler", {"enabled": enabled})
+            assert status == "503 Service Unavailable" and body["error"] == "journal_unavailable"
         assert broken.health()[0] is True  # the rest of Johanna keeps running
     finally:
         broken.stop()
@@ -216,7 +237,7 @@ def test_responses_contain_no_identifiers_or_key(app, tmp_path) -> None:
 def test_shadow_module_has_no_execution_calls() -> None:
     from pathlib import Path
 
-    import johanna.shadow_evaluation as module
+    import johanna.intelligence.shadow_evaluation as module
 
     text = Path(module.__file__).read_text(encoding="utf-8")
     for forbidden in ("order_send", "order_check", "positions_get", "submit(", "DELETE FROM"):

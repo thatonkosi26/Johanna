@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from johanna import journal_store as js
-from johanna.journal_store import (
+from johanna.persistence import journal_store as js
+from johanna.persistence.journal_store import (
     DB_NAME,
     GENESIS_HASH,
     KEY_NAME,

@@ -15,12 +15,12 @@ from t6_fixtures import FRESH, trend_bars
 from test_analysis_engine import history
 from test_window_validation import BASE, candle, snapshot
 
-import johanna.analysis.decision as decision
-from johanna.analysis.decision import (
+import johanna.intelligence.analysis.decision as decision
+from johanna.intelligence.analysis.decision import (
     evaluate_market_snapshot,
     evaluate_market_snapshot_with_validation,
 )
-from johanna.analysis.features import iso_utc
+from johanna.intelligence.analysis.features import iso_utc
 
 STALE = BASE + timedelta(seconds=0.2 + 5.001)
 

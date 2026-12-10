@@ -13,11 +13,11 @@ from risk_fixtures import BUY_LEVEL, PRODUCTION_COSTS, envelope, propose
 from test_journal_store import raw, started
 from test_shadow_evaluation import MIDNIGHT, Analysis, Clock, Risk, no_trade
 
-from johanna import journal_store as js
-from johanna.adapters.mt5 import ServerClock
-from johanna.decision_journal import DecisionJournal
-from johanna.journal_store import DB_NAME, KEY_NAME, migration_statements, validate_pair
-from johanna.shadow_evaluation import ShadowEvaluationService
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.intelligence.shadow_evaluation import ShadowEvaluationService
+from johanna.persistence import journal_store as js
+from johanna.persistence.decision_journal import DecisionJournal
+from johanna.persistence.journal_store import DB_NAME, KEY_NAME, migration_statements, validate_pair
 
 V3 = js.MIGRATIONS[:3]
 V4 = js.MIGRATIONS[:4]  # Phase 2: v5 is registered; these tests cover the v3 -> v4 step
@@ -47,7 +47,9 @@ def _v3_journal(tmp_path) -> dict:
     journal.record_risk(propose(env=env, costs=PRODUCTION_COSTS), decision)
     analysis = Analysis(no_trade())
     analysis.clock = clock
-    service = ShadowEvaluationService(store, journal, analysis, Risk(), ServerClock(), clock=clock)
+    service = ShadowEvaluationService(
+        store, journal, analysis, Risk(), ServerClock(), clock=clock, activation_authorised=True
+    )
     service.set_enabled(True)
     clock.now = MIDNIGHT + timedelta(seconds=30)
     service.run_once()  # nine NO_TRADE windows completed on v3

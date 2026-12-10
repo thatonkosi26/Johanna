@@ -15,12 +15,12 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal, Protocol, runtime_checkable
 
-from johanna.autonomy import (
+from johanna.domain import ServiceNotImplementedError, UnimplementedService
+from johanna.risk.autonomy import (
     ExecutionPermissionDenied,
     PermissionDecision,
     require_execution_permission,
 )
-from johanna.domain import ServiceNotImplementedError, UnimplementedService
 
 Side = Literal["buy", "sell"]
 OrderType = Literal["market", "limit", "stop"]

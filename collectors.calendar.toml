@@ -1,0 +1,28 @@
+# Calendar-only collector configuration (2026-12-10).
+#
+# Use it from johanna.toml:   collectors_config = "collectors.calendar.toml"
+#
+# - The MT5 collector is OFF. It must stay explicitly disabled here: a missing [mt5] section
+#   would default to enabled.
+# - Calendar snapshots and collector state are written to Johanna's per-user data folder,
+#   outside the repository and outside the protected data/ folder.
+# - The calendar is Forex Factory's public weekly JSON export (never the HTML pages). It is
+#   fetched on demand, at most every min_fetch_interval_hours, and cached locally.
+
+[collector]
+output_dir = "C:/Users/thato/AppData/Local/Johanna/calendar/collectors"
+state_dir = "C:/Users/thato/AppData/Local/Johanna/calendar/state"
+
+[mt5]
+enabled = false
+
+[calendar]
+enabled = true
+# The owner's permission for local retrieval and caching under Forex Factory's terms.
+authorized_for_local_cache = true
+poll_seconds = 900
+max_age_hours = 6
+min_fetch_interval_hours = 6
+timeout_seconds = 10
+max_retries = 2
+retry_backoff_seconds = 1

@@ -17,9 +17,9 @@ from datetime import UTC, datetime, timedelta
 
 from test_window_validation import BASE, candle, snapshot
 
-from johanna.analysis.engine import analyse_window
-from johanna.analysis.sessions import EXNESS_T0_PROVISIONAL
-from johanna.analysis.window import session_candle_check, validate_window
+from johanna.intelligence.analysis.engine import analyse_window
+from johanna.intelligence.analysis.sessions import EXNESS_T0_PROVISIONAL
+from johanna.intelligence.analysis.window import session_candle_check, validate_window
 
 END = datetime(2026, 11, 11, 13, 0, tzinfo=UTC)
 LAST = "2026-11-11T12:00:00Z"

@@ -8,14 +8,16 @@ production backend, no MT5).
 
 from __future__ import annotations
 
+import json
 import socket
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 import pytest
+from auth_fixtures import ADMIN_PASSWORD, ADMIN_USERNAME
 from fake_mt5 import FakeMT5
 from test_browser_smoke import _serve
 
@@ -24,7 +26,13 @@ from johanna.__main__ import ExclusiveWSGIServer, LoggingRequestHandler
 
 BACKLOG = 64
 BURST = 32  # simultaneous connections while the accept loop is not running
-MODULES = sorted(p.name for p in (Path(johanna.__file__).parent / "web" / "modules").glob("*.js"))
+_WEB = Path(johanna.__file__).parent / "web"
+MODULES = sorted(
+    p.relative_to(_WEB).as_posix()
+    for folder in ("shared", "public", "trader", "admin")
+    for p in (_WEB / folder).glob("*.js")
+)
+STYLES = sorted(p.relative_to(_WEB).as_posix() for p in (_WEB / "styles").glob("*.css"))
 
 
 class _Quiet(WSGIRequestHandler):
@@ -110,8 +118,8 @@ def test_concurrent_module_and_api_requests_all_succeed_then_shutdown_is_clean(
     tmp_path,
 ) -> None:
     """The real application: the page, every frontend module and API endpoints, all at once."""
-    paths = ["/", "/assets/app.js", "/assets/styles.css"]
-    paths += [f"/assets/modules/{name}" for name in MODULES]
+    paths = ["/", "/assets/app.js", *(f"/assets/{name}" for name in STYLES)]
+    paths += [f"/assets/{name}" for name in MODULES]
     paths += ["/api/dashboard", "/api/market/quotes", "/api/operations/readiness"] * 3
     assert len(MODULES) >= 25
 
@@ -120,8 +128,19 @@ def test_concurrent_module_and_api_requests_all_succeed_then_shutdown_is_clean(
         base = url.rstrip("/")
         port = int(base.rsplit(":", 1)[1])
 
+        # API endpoints sit behind the authentication gate: sign in once (real login).
+        login = Request(
+            base + "/auth/login",
+            data=json.dumps({"username": ADMIN_USERNAME, "password": ADMIN_PASSWORD}).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(login, timeout=30) as response:
+            cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+
         def fetch(path: str) -> tuple[str, int, int]:
-            with urlopen(base + path, timeout=30) as response:
+            request = Request(base + path, headers={"Cookie": cookie})
+            with urlopen(request, timeout=30) as response:
                 return path, response.status, len(response.read())
 
         with ThreadPoolExecutor(max_workers=len(paths)) as pool:

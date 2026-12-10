@@ -12,9 +12,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from johanna import final_decision as fd
-from johanna import opportunities as op
-from johanna.final_decision import (
+from johanna.intelligence import final_decision as fd
+from johanna.intelligence import opportunities as op
+from johanna.intelligence.final_decision import (
     NO_TRADE,
     NON_TEMPORARY,
     REJECT,
@@ -27,8 +27,8 @@ from johanna.final_decision import (
     resolve,
     transition,
 )
-from johanna.opportunities import ACTIONABLE, CANDIDATE_ONLY, link_opportunities, rank
-from johanna.risk_engine import APPROVED
+from johanna.intelligence.opportunities import ACTIONABLE, CANDIDATE_ONLY, link_opportunities, rank
+from johanna.risk.risk_engine import APPROVED
 
 NOW = datetime(2026, 11, 18, 12, 0, 30, tzinfo=UTC)
 VALID = "2026-11-18T12:15:00Z"

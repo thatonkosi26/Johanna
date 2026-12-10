@@ -18,9 +18,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from johanna.adapters.mt5 import ServerClock
-from johanna.analysis.features import DEFAULT_DECISION_PARAMETERS, required_candles
-from johanna.history_exports import (
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.intelligence.analysis.features import DEFAULT_DECISION_PARAMETERS, required_candles
+from johanna.research.history_exports import (
     ESTABLISHED,
     ESTABLISHED_VIA_H1,
     INCONSISTENT,

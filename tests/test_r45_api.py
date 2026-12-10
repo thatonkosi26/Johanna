@@ -14,7 +14,7 @@ import pytest
 from r45_fixtures import build, buy
 from test_decision_journal import _app
 
-from johanna.api import BackendAPI
+from johanna.backend.api import BackendAPI
 
 PAIR = "EURUSD"
 

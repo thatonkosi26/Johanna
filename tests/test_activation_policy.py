@@ -23,13 +23,13 @@ import pytest
 from test_decision_journal import _app, _call, journal, repolled
 from test_trend_integration import SCENARIOS, envelope_for
 
-from johanna import activation as act
-from johanna import activation_evidence as ae
-from johanna.analysis.strategy_contract import STRATEGY_IDS
-from johanna.api import BackendAPI
-from johanna.autonomy import ExecutionPermissionDenied, require_execution_permission
-from johanna.decision_journal import analysis_record
+from johanna.backend.api import BackendAPI
 from johanna.domain.execution import DisabledExecutionService, ExecutionPermissionRefused
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS
+from johanna.persistence.decision_journal import analysis_record
+from johanna.risk import activation as act
+from johanna.risk import activation_evidence as ae
+from johanna.risk.autonomy import ExecutionPermissionDenied, require_execution_permission
 
 QUALIFIED = ("default_bullish_R7", "default_bearish_R7", "slow_bullish_R7", "slow_bearish_R7")
 SRC = Path(__file__).resolve().parents[1] / "src" / "johanna"
@@ -557,6 +557,8 @@ def test_coordinator_phase4_and_strategies_do_not_consult_activation() -> None:
         "shadow_evaluation",
         "autonomy",
     )
-    for path in [*(SRC / f"{n}.py" for n in names), *(SRC / "analysis").glob("*.py")]:
+    modules = [path for n in names for path in SRC.rglob(f"{n}.py")]
+    assert len(modules) == len(names)  # every named module was found after the restructure
+    for path in [*modules, *(SRC / "intelligence" / "analysis").glob("*.py")]:
         text = path.read_text(encoding="utf-8")
-        assert "johanna.activation" not in text and "import activation" not in text, path.name
+        assert "johanna.risk.activation" not in text and "import activation" not in text, path.name

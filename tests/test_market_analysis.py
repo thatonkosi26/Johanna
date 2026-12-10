@@ -21,20 +21,20 @@ from t6_fixtures import trend_bars
 from test_analysis_engine import history
 from test_window_validation import BASE, candle, hourly, snapshot
 
-import johanna.analysis.decision as decision_module
-import johanna.application as application_module
-import johanna.market_analysis as market_analysis
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.analysis.decision import (
+import johanna.backend.application as application_module
+import johanna.intelligence.analysis.decision as decision_module
+import johanna.intelligence.market_analysis as market_analysis
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
+from johanna.intelligence.analysis.decision import (
     evaluate_market_snapshot,
     evaluate_market_snapshot_with_validation,
     required_candles,
 )
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.live_market import LiveMarketService
-from johanna.market_analysis import MarketAnalysisError, MarketAnalysisService
+from johanna.intelligence.market_analysis import MarketAnalysisError, MarketAnalysisService
 
 RETRIEVED = BASE + timedelta(seconds=0.2)  # bars.retrieved_at_utc of the snapshot helper
 FRESH_AT = RETRIEVED + timedelta(seconds=0.8)
@@ -615,23 +615,24 @@ def test_module_imports_only_the_live_service_contract_t6_and_stdlib() -> None:
         "dataclasses",
         "datetime",
         "typing",
-        "johanna.analysis.decision",  # the accepted T6 entry point
-        "johanna.analysis.engine",  # SUPPORTED_TIMEFRAMES constant only
+        "johanna.intelligence.analysis.decision",  # the accepted T6 entry point
+        "johanna.intelligence.analysis.engine",  # SUPPORTED_TIMEFRAMES constant only
         # T3 continuity (Phase 2 Day 4): the pure pre-check that decides whether peer snapshots
         # are read, and the independent validation of each peer snapshot (no live calls)
-        "johanna.analysis.continuity",
+        "johanna.intelligence.analysis.continuity",
         # M15 (2026-12-03): the pure HTF view builder (H4 context for an M15 base) and the UTC
         # timestamp parser; no live calls
-        "johanna.analysis.timeframes",
-        "johanna.analysis.features",
-        "johanna.analysis.snapshot",  # T2 evaluate_snapshot, for the diagnostic data age
+        "johanna.intelligence.analysis.timeframes",
+        "johanna.intelligence.analysis.features",
+        # T2 evaluate_snapshot, for the diagnostic data age
+        "johanna.intelligence.analysis.snapshot",
         # pure, non-gating diagnostics over the finished T6 result (no live calls; never read by
         # T6 or Phase 4; reads the Phase 4 policy constants only)
-        "johanna.strategy_diagnostics",
+        "johanna.intelligence.strategy_diagnostics",
         # the four-strategy suite: pure strategies over the objects T6 itself used, and the
         # read-only coordinated assessment (never read by T6; Phase 4 constants only)
-        "johanna.analysis.strategies",
-        "johanna.strategy_coordination",
+        "johanna.intelligence.analysis.strategies",
+        "johanna.intelligence.strategy_coordination",
     }
     calls = {
         node.func.attr

@@ -33,12 +33,12 @@ from strategy_fixtures import RANGE_RESISTANCE, RANGE_SUPPORT, context, range_sp
 from test_decision_journal import journal
 from test_trend_integration import envelope_for
 
-from johanna import activation
-from johanna.analysis import strategy_interface as si
-from johanna.analysis import strategy_range as rr
-from johanna.analysis import strategy_records as sr
-from johanna.decision_journal import analysis_record
-from johanna.strategy_coordination import coordinate
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis import strategy_range as rr
+from johanna.intelligence.analysis import strategy_records as sr
+from johanna.intelligence.strategy_coordination import coordinate
+from johanna.persistence.decision_journal import analysis_record
+from johanna.risk import activation
 
 RR = rr.STRATEGY_ID
 OTHERS = ("trend_continuation", "breakout_retest", "liquidity_sweep_reversal")

@@ -24,8 +24,8 @@ import pytest
 from feature_harness import STEP, _parse, evaluate
 from htf_fixtures import WINDOW, bars, iso, utc
 
-from johanna.analysis.closure import COMPLETION_GRACE, classify_closure
-from johanna.analysis.snapshot import DEFAULT_LIMITS, build_snapshot
+from johanna.intelligence.analysis.closure import COMPLETION_GRACE, classify_closure
+from johanna.intelligence.analysis.snapshot import DEFAULT_LIMITS, build_snapshot
 
 CLOSE = utc(2026, 6, 17, 12)  # the newest H1 candle closes here (server time, UTC)
 SKEWS = [0, 30, 59, 60, 61, 75, 90, 105, 119, 120, 121, 150, 240]  # PC ahead of server, s

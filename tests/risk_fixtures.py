@@ -15,13 +15,13 @@ from t6_fixtures import trend_bars
 from test_market_analysis import RETRIEVED, FakeLive, FixedClock, service
 from test_window_validation import snapshot
 
-from johanna.account_intelligence import AccountIntelligenceService
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.analysis.strategy_interface import candidate_id
-from johanna.cost_evidence import ACCOUNT_TYPE, CostComponent, HoldingAssumption
-from johanna.live_market import LiveMarketService
-from johanna.risk_engine import COST_TERMS, CostTerms
-from johanna.risk_service import RiskService
+from johanna.backend.risk_service import RiskService
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
+from johanna.intelligence.analysis.strategy_interface import candidate_id
+from johanna.risk.account_intelligence import AccountIntelligenceService
+from johanna.risk.cost_evidence import ACCOUNT_TYPE, CostComponent, HoldingAssumption
+from johanna.risk.risk_engine import COST_TERMS, CostTerms
 
 # SYNTHETIC, test-only cost evidence that lets tests reach the approval branch. Production has
 # no verified commission, slippage or holding assumption (COST_TERMS), so live proposals stay
@@ -123,7 +123,7 @@ def fixture_broker_terms() -> dict:
     """Per-instrument broker-terms fingerprints of the FAKE broker (computed once from a fake
     instrument payload; no real MT5)."""
     if not _BROKER_TERMS:
-        from johanna.cost_policy import live_broker_terms  # noqa: PLC0415
+        from johanna.risk.cost_policy import live_broker_terms  # noqa: PLC0415
 
         _, account, _ = stack(make_fake(), StubAnalysis())
         _BROKER_TERMS.update(live_broker_terms(account.instruments()))
@@ -171,16 +171,26 @@ def envelope(
     evaluated_at: datetime | None = None,
     symbol: str = "EURUSD",
     selected_level: object = None,
+    timeframe: str | None = None,
 ) -> dict:
     """A real R7 envelope, re-timed to ``evaluated_at`` (default now) and reshaped.
 
     ``selected_level`` replaces the TC6 level evidence verbatim -- ``NO_TARGET`` for ``None``,
     or any malformed value -- while the checklist keeps claiming ``pass``: an envelope that T6
-    can no longer produce (P6.2b.8), used to prove Phase 4 revalidates independently."""
+    can no longer produce (P6.2b.8), used to prove Phase 4 revalidates independently.
+
+    ``timeframe`` (default: the genuine envelope's H1) re-labels the envelope, the T6 result,
+    the suite and every strategy record consistently, exactly as ``symbol`` does: Phase 4 binds
+    the analysis to the requested symbol and timeframe (G9R-I1) and every record to the
+    analysis (Gate9), so a test requesting another timeframe must supply an analysis of it."""
     env = copy.deepcopy(REAL_BUY if direction == "bullish" else REAL_SELL)
     env["symbol"] = symbol
     r = env["result"]
     r["symbol"] = symbol
+    # the T6 result names the broker symbol of its own pair (F3 consistency check, 2026-12-09)
+    r["broker_symbol"] = f"{symbol}c"
+    if timeframe is not None:
+        env["timeframe"] = r["timeframe"] = timeframe
     now = evaluated_at or datetime.now(UTC)
     r["evaluated_at_utc"] = iso(now)
     r["as_of_utc"] = iso(now.replace(minute=0, second=0, microsecond=0))
@@ -192,8 +202,10 @@ def envelope(
     if isinstance(suite, dict):
         suite["as_of_utc"] = r["as_of_utc"]
         suite["symbol"] = symbol
+        if timeframe is not None:
+            suite["timeframe"] = timeframe
         for record in suite.get("results", {}).values():
-            bind_record(record, as_of_utc=r["as_of_utc"], symbol=symbol)
+            bind_record(record, as_of_utc=r["as_of_utc"], symbol=symbol, timeframe=timeframe)
     if level is not None:
         tc6 = next(c for c in r["opportunity"]["checklist"] if c["id"] == "TC6_clearance")
         tc6["selected_level"] = {

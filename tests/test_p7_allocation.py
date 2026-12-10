@@ -12,8 +12,8 @@ import pytest
 from r45_fixtures import AT, M15, StubCalendar, build, buy
 from risk_fixtures import BUY_SYMBOLS, pinned_fake, propose
 
-from johanna.risk_allocation import allocate
-from johanna.risk_engine import APPROVED, REJECTED, UNVERIFIED, RiskPolicy
+from johanna.risk.risk_allocation import allocate
+from johanna.risk.risk_engine import APPROVED, REJECTED, UNVERIFIED, RiskPolicy
 
 SERVER = "Exness-MT5Trial9"
 NOW = datetime(2026, 11, 18, 12, 0, 30, tzinfo=UTC)

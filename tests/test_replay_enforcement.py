@@ -22,23 +22,23 @@ import pytest
 from replay_cli import run_cli
 from replay_fixtures import ENTRY, Sealed, bars_with
 
-import johanna.replay_registry as registry_mod
-from johanna.replay import (
-    FROZEN_PROTOCOL,
-    CostAssumptions,
-    ExperimentConfig,
-    ProtectedPeriodError,
-    run_replay,
-)
-from johanna.replay.config import DEFAULT_INSTRUMENTS
-from johanna.replay.identity import experiment_id
-from johanna.replay_registry import (
+import johanna.persistence.replay_registry as registry_mod
+from johanna.persistence.replay_registry import (
     DuplicateRunError,
     RegistrationError,
     claim_run,
     identity_for,
     register,
 )
+from johanna.research.replay import (
+    FROZEN_PROTOCOL,
+    CostAssumptions,
+    ExperimentConfig,
+    ProtectedPeriodError,
+    run_replay,
+)
+from johanna.research.replay.config import DEFAULT_INSTRUMENTS
+from johanna.research.replay.identity import experiment_id
 
 DEV, OOS = FROZEN_PROTOCOL.development, FROZEN_PROTOCOL.out_of_sample
 EURUSDC = DEFAULT_INSTRUMENTS["EURUSD"]
@@ -466,7 +466,7 @@ def test_development_and_out_of_sample_roles_are_distinct(tmp_path, registry) ->
 
 # ================================================================ C4 implementation fingerprint
 def test_fingerprint_covers_registry_and_command_line_sources() -> None:
-    assert "replay_registry.py" in registry_mod.IMPLEMENTATION_SOURCES
+    assert "persistence/replay_registry.py" in registry_mod.IMPLEMENTATION_SOURCES
     assert "scripts/run_replay.py" in registry_mod.SCRIPT_SOURCES
     names = {
         p.as_posix()
@@ -474,9 +474,11 @@ def test_fingerprint_covers_registry_and_command_line_sources() -> None:
         for p in (q.relative_to(registry_mod.PACKAGE) for q in registry_mod.PACKAGE.glob(pat))
     }
     expected = {
-        "replay_registry.py", "replay/identity.py", "replay/periods.py", "replay/dataset.py",
-        "replay/runner.py", "replay/simulation.py", "replay/metrics.py", "replay/config.py",
-        "replay/assessment.py", "analysis/decision.py", "risk_engine.py", "cost_evidence.py",
+        "persistence/replay_registry.py", "research/replay/identity.py",
+        "research/replay/periods.py", "research/replay/dataset.py", "research/replay/runner.py",
+        "research/replay/simulation.py", "research/replay/metrics.py",
+        "research/replay/config.py", "research/replay/assessment.py",
+        "intelligence/analysis/decision.py", "risk/risk_engine.py", "risk/cost_evidence.py",
     }  # fmt: skip
     assert expected <= names
 
@@ -496,7 +498,8 @@ def copy_sources(root: Path) -> tuple[Path, Path]:
 
 
 @pytest.mark.parametrize(
-    "changed", ["replay_registry.py", "scripts/run_replay.py", "replay/identity.py"]
+    "changed",
+    ["persistence/replay_registry.py", "scripts/run_replay.py", "research/replay/identity.py"],
 )
 def test_enforcement_code_changes_alter_the_fingerprint(tmp_path, changed) -> None:
     package, project = copy_sources(tmp_path)

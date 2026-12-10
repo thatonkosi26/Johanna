@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from browser_harness import Browser, find_browser
 from risk_fixtures import make_fake
+from shadow_activation import authorised
 from test_browser_smoke import _load, _serve
 
 BROWSER = find_browser()
@@ -50,7 +51,7 @@ def test_shadow_research_scheduler_is_read_only_and_follows_the_backend(browser,
         _load(browser, url, "analytics")
         browser.evaluate(RECORD_FETCH)
         browser.wait_for("document.querySelector('#shadow-state') !== null", 15)
-        assert _text(browser, ".page-heading h1") == "Performance"  # redesign destination
+        assert _text(browser, ".page-heading h1") == "Shadow Research"  # Admin -> Research
         assert _text(browser, "#shadow-banner") == BANNER
         assert "Disabled" in _text(browser, "#shadow-state")
         assert browser.evaluate("document.querySelector('#shadow-toggle')") is None
@@ -66,7 +67,7 @@ def test_shadow_research_scheduler_is_read_only_and_follows_the_backend(browser,
         # no scheduler and no execution controls; the redesign's Performance page adds only the
         # explicit read request for the manual-results category
         assert sorted(labels) == ["Load trade records", "Refresh"]
-        app.shadow.set_enabled(True)  # outside the UI
+        authorised(app.shadow).set_enabled(True)  # outside the UI (simulated approval)
         browser.click("#shadow-refresh")
         browser.wait_for(
             "document.querySelector('#shadow-state')?.textContent.includes('Enabled')", 15

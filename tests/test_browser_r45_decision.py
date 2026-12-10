@@ -299,10 +299,10 @@ def test_decision_log_chips_use_research_wording_for_research_approvals(page, se
     url, _ = served
     _load(page, url, "signals")
     page.wait_for("state.timeframePolicy?.policy || document.querySelector('#decisions-table')", 20)
-    page.evaluate("import('/assets/modules/strategies.js').then(m => m.ensureTimeframePolicy?.())")
+    page.evaluate("import('/assets/admin/strategies.js').then(m => m.ensureTimeframePolicy?.())")
     page.wait_for("state.timeframePolicy?.policy", 20)
     got = page.evaluate(
-        "import('/assets/modules/decisions.js').then(m => ["
+        "import('/assets/trader/decisions.js').then(m => ["
         " m.dimensionChip('APPROVED', 'risk', 'H1'),"
         " m.dimensionChip('APPROVED', 'eligibility', 'D1'),"
         " m.dimensionChip('APPROVED', 'risk', 'M15'),"

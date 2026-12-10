@@ -18,10 +18,16 @@ from test_journal_store import Acl, raw, started
 from test_market_analysis import RETRIEVED, FakeLive, FixedClock, service
 from test_window_validation import snapshot
 
-from johanna import journal_store as js
-from johanna.api import BackendAPI
-from johanna.decision_journal import CapturingAnalysis, analysis_record
-from johanna.journal_store import DB_NAME, KEY_NAME, JournalError, canonical_json, validate_pair
+from johanna.backend.api import BackendAPI
+from johanna.persistence import journal_store as js
+from johanna.persistence.decision_journal import CapturingAnalysis, analysis_record
+from johanna.persistence.journal_store import (
+    DB_NAME,
+    KEY_NAME,
+    JournalError,
+    canonical_json,
+    validate_pair,
+)
 
 
 def real_envelope(bars, age):

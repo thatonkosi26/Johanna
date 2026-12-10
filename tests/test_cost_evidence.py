@@ -25,7 +25,8 @@ from risk_fixtures import (
     synthetic_terms,
 )
 
-from johanna.cost_evidence import (
+from johanna.intelligence.shadow_intents import build_intent
+from johanna.risk.cost_evidence import (
     ACCOUNT_TYPE,
     HOLDING_PROPOSALS,
     CostComponent,
@@ -37,8 +38,7 @@ from johanna.cost_evidence import (
     rollover_charges,
     slippage_points_per_side,
 )
-from johanna.risk_engine import APPROVED, COST_TERMS, RISK_POLICY, UNVERIFIED
-from johanna.shadow_intents import build_intent
+from johanna.risk.risk_engine import APPROVED, COST_TERMS, RISK_POLICY, UNVERIFIED
 
 WED = 2
 

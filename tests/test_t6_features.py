@@ -13,14 +13,14 @@ import pytest
 from t6_fixtures import pipeline, trend_bars
 from test_analysis_engine import history
 
-from johanna.analysis.decision import evaluate_market
-from johanna.analysis.features import (
+from johanna.intelligence.analysis.decision import evaluate_market
+from johanna.intelligence.analysis.features import (
     DecisionParameters,
     required_candles,
     swing_sequence,
     value_validity,
 )
-from johanna.analysis.indicators import atr_series, ema_series
+from johanna.intelligence.analysis.indicators import atr_series, ema_series
 
 AS_OF = datetime(2026, 11, 11, 13, 0, tzinfo=UTC)
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from johanna.analysis.strategy_context import Candle, StrategyContext
+from johanna.intelligence.analysis.strategy_context import Candle, StrategyContext
 
 T0 = datetime(2026, 3, 2, 0, tzinfo=UTC)  # a Monday
 ATR = 0.0010

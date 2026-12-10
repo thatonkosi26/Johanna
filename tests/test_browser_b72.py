@@ -12,9 +12,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from browser_harness import Browser, find_browser
 from risk_fixtures import make_fake
+from shadow_activation import authorised
 from test_browser_smoke import _load, _serve
 
-from johanna import journal_store as js
+from johanna.persistence import journal_store as js
 
 BROWSER = find_browser()
 pytestmark = [
@@ -23,16 +24,11 @@ pytestmark = [
 ]
 # UI/UX redesign (2026-12-01): the eight approved destinations (System Control Centre is the
 # Configuration -> System & Safeguards page; no ninth primary item).
-SECTIONS = [
-    "overview",
-    "market",
-    "opportunities",
-    "positions",
-    "history",
-    "strategies",
-    "performance",
-    "configuration",
-]
+SECTIONS = [  # desktop transformation: Trader workspace, then (administrators) Admin workspace
+    "overview", "trading", "positions", "market", "history", "agent", "performance",
+    "guardrails", "intelligence", "academy", "sanctuary", "settings",
+    "admin", "users", "operations", "strategies", "research", "configuration",
+]  # fmt: skip
 RECORD_FETCH = (
     "window.__requests = []; const realFetch = window.fetch;"
     " window.fetch = (url, opts = {}) => { window.__requests.push([(opts.method || 'GET'),"
@@ -78,24 +74,37 @@ def test_eight_sections_with_page_items_and_redirects(browser, tmp_path) -> None
             ".map(s => [s.dataset.navSection,"
             " [...s.querySelectorAll('[data-page]')].map(b => b.dataset.page)]))"
         )
-        assert items["market"] == ["charts", "markets", "calendar"]
-        assert items["opportunities"] == ["risk", "signals"]
+        # minimalist redesign (2026-12-10): new pages are added; every earlier page stays
+        assert items["market"] == ["charts", "markets", "calendar", "news", "alerts"]
+        assert items["trading"] == ["trading", "order"]  # Place Order (manual trading, 2026-12-10)
+        assert items["history"] == ["broker-journal", "history", "notebook"]
+        assert items["intelligence"] == ["intelligence"]
         assert items["positions"] == ["positions", "account"]
-        assert items["performance"] == ["analytics"]
+        assert items["performance"] == ["results", "performance", "edge"]
+        assert items["research"] == ["analytics", "evidence", "research-tools"]
+        assert items["settings"] == ["settings", "profile", "account-config"]
+        # trader-first redesign (2026-12-09): engine pages moved to the administrator workspace
+        assert items["operations"] == [
+            "control", "order-exceptions", "market-ops", "engine-flow", "risk", "signals",
+        ]  # fmt: skip
+        assert items["overview"] == ["overview"] and items["agent"] == ["agent"]
         assert items["configuration"] == [
             "configuration", "config-risk", "config-sessions", "config-management",
-            "config-restrictions", "control", "evidence", "settings",
+            "config-restrictions", "risk-policy", "ai-settings",
         ]  # fmt: skip
         nav_text = _text(browser, "#primary-nav")
-        assert "Trading Rules" not in nav_text and "News" not in nav_text
+        assert "Trading Rules" not in nav_text  # News is a real page since 2026-12-09
         # saved links: old ids still work; removed / section ids are redirected
         for raw, target, heading in [
             ("rules", "config-restrictions", "Restrictions & Preferences"),
-            ("news", "calendar", "Economic Calendar"),
-            ("journal", "history", "Trade History"),
-            ("decisions", "risk", "Current Candidate"),
-            ("opportunities", "risk", "Current Candidate"),
-            ("performance", "analytics", "Performance"),
+            ("news", "news", "News & Events"),
+            ("assistant", "intelligence", "Ask Johanna"),
+            ("journal", "history", "Trade Journal"),
+            ("decisions", "risk", "Risk Proposals"),
+            ("opportunities", "trading", "Opportunities"),
+            # renamed 2026-12-10 (owner): manual-journal figures, distinct from broker Results
+            ("performance", "performance", "Journal Statistics (manual)"),
+            ("research", "analytics", "Shadow Research"),
             ("system", "control", "System & Safeguards"),
             ("signals", "signals", "Decision Log"),
             ("account", "account", "Account & Instruments"),
@@ -130,7 +139,7 @@ def test_status_band_shows_actual_backend_values(browser, tmp_path) -> None:
         assert _chip(browser, "market") in ("CURRENT", "STALE", "CACHED", "UNAVAILABLE", "LOADING")
         assert "readiness checked" in _text(browser, "#status-band-freshness")
         # not hard-coded: a backend change (outside the UI) is reflected after Refresh status
-        app.shadow.set_enabled(True)
+        authorised(app.shadow).set_enabled(True)  # simulated approval (RD-12 lock)
         browser.click("[data-ops-refresh]")
         browser.wait_for(
             "document.querySelector('[data-ops-field=\"scheduler\"]')?.dataset.opsState === 'ON'",
@@ -177,7 +186,9 @@ def test_overview_summaries_use_existing_data_and_no_new_mt5_reads(browser, tmp_
         )
         assert status == 201
         reads_before = app.account.reads
-        _load(browser, url)
+        # The former Overview is the administrator's Market Operations page (2026-12-09); its
+        # no-MT5-read / no-risk-evaluation guarantees are unchanged and still checked here.
+        _load(browser, url, "market-ops")
         browser.evaluate(RECORD_FETCH)
         browser.wait_for(READY, 15)
         browser.wait_for("document.querySelector('#overview-decisions-card') !== null", 15)
@@ -212,11 +223,30 @@ def test_overview_summaries_use_existing_data_and_no_new_mt5_reads(browser, tmp_
         # once the Trade Journal screen has loaded the list, Overview summarises it
         browser.click('#primary-nav [data-page="history"]')
         browser.wait_for("document.querySelector('#trades-table') !== null", 15)
-        browser.click('#primary-nav [data-page="overview"]')
+        browser.click('#primary-nav [data-page="market-ops"]')
         browser.wait_for("document.querySelector('#overview-open') !== null", 15)
         assert _text(browser, "#overview-open").endswith("1")
         assert _text(browser, "#overview-closed").endswith("0")
         assert "No trade fully closed today" in _text(browser, "#overview-today")
+
+
+def test_home_reads_only_and_never_evaluates_risk(browser, tmp_path) -> None:
+    """Trader Home (2026-12-09) shows the account and positions, so it reads the account summary
+    and the journal; it must never run a risk evaluation, an analysis cycle or any write."""
+    with _serve(tmp_path, fake=make_fake()) as (url, _app):
+        _load(browser, url, "history")
+        browser.evaluate(RECORD_FETCH)  # record everything Home requests when it opens
+        browser.click('#primary-nav [data-page="overview"]')
+        browser.wait_for("document.querySelector('#home-account') !== null", 15)
+        browser.wait_for(
+            "document.querySelector('#home-status')?.textContent.trim().length > 0", 15
+        )
+        time.sleep(1.5)
+        requests = browser.evaluate("window.__requests")
+        assert requests, "Home made no request"
+        assert [m for m, _, _ in requests if m != "GET"] == []  # no scan run, no write
+        assert not any(u.startswith("/api/risk") for _, u, _ in requests)
+        assert "Placing trades automatically is not available" in _text(browser, "#home-sentence")
 
 
 # ====================================================================== control centre
@@ -330,9 +360,9 @@ def test_layouts_fit_without_horizontal_scroll(browser, tmp_path, width, height,
     with _serve(tmp_path, fake=make_fake()) as (url, _):
         browser.set_viewport(width, height, mobile=mobile)
         try:
-            for page in ("overview", "control", "settings", "history", "risk"):
+            for page in ("overview", "market-ops", "control", "settings", "history", "risk"):
                 _load(browser, url, page)
-                if page in ("overview", "control"):
+                if page in ("market-ops", "control"):
                     browser.wait_for(READY, 15)
                     box = browser.evaluate(
                         "JSON.stringify(document.querySelector('.status-band').getBoundingClientRect())"
@@ -342,25 +372,26 @@ def test_layouts_fit_without_horizontal_scroll(browser, tmp_path, width, height,
                     "document.documentElement.scrollWidth - window.innerWidth"
                 )
                 assert overflow <= 1, (page, width, overflow)
-            if mobile:
-                assert (
-                    browser.evaluate(
-                        "getComputedStyle(document.querySelector('#mobile-menu')).display"
-                    )
-                    != "none"
+            # the floating navbar is present at every size; the More sheet reaches every page
+            assert (
+                browser.evaluate("document.querySelector('#navbar').getBoundingClientRect().width")
+                > 0
+            )
+            box = json.loads(
+                browser.evaluate(
+                    "JSON.stringify(document.querySelector('#navbar').getBoundingClientRect())"
                 )
-                browser.click("#mobile-menu")
-                browser.wait_for("document.querySelector('#sidebar').classList.contains('open')")
-                browser.click('#primary-nav [data-page="control"]')
-                browser.wait_for("location.hash === '#control'")
-            else:
-                # expanded sidebar: destination labels and the current destination's pages
-                for selector in ('[data-nav-head="market"] span', '[data-page="risk"] span'):
-                    assert (
-                        browser.evaluate(
-                            f"document.querySelector('#primary-nav {selector}').offsetWidth"
-                        )
-                        > 0
-                    ), selector
+            )
+            assert box["right"] <= width + 1 and box["left"] >= -1, box
+            browser.click("#navbar [data-sheet-toggle]")
+            browser.wait_for("document.querySelector('#workspace-sheet').hidden === false")
+            browser.click('#primary-nav [data-page="control"]')
+            browser.wait_for("location.hash === '#control'")
+            if not mobile:
+                # labels are shown under the icons on desktop widths
+                assert (
+                    browser.evaluate("document.querySelector('#navbar .navbar-label').offsetWidth")
+                    > 0
+                )
         finally:
             browser.set_viewport(1600, 1000)

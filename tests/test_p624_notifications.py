@@ -14,15 +14,15 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from test_journal_store import raw, started
 
-from johanna import journal_store as js
-from johanna import notifications as nt
-from johanna.notifications import (
+from johanna.infrastructure import notifications as nt
+from johanna.infrastructure.notifications import (
     CLAIM_TIMEOUT,
     MAX_ATTEMPTS,
     InMemoryAdapter,
     NotificationCenter,
     NotificationError,
 )
+from johanna.persistence import journal_store as js
 
 V6 = js.MIGRATIONS  # registered in P6.2b.5
 INFO = {"title": "Backup verified", "text": "Local check passed."}

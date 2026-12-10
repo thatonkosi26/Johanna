@@ -10,12 +10,12 @@ import pytest
 from fake_mt5 import READ_ONLY_CALLS
 from risk_fixtures import BUY_LEVEL, VERIFIED_COSTS, StubAnalysis, envelope, make_fake
 
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.live_market import LiveMarketService
-from johanna.risk_engine import APPROVED, RISK_POLICY, UNVERIFIED
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
+from johanna.risk.risk_engine import APPROVED, RISK_POLICY, UNVERIFIED
 
 
 def _api(tmp_path, fake=None, env=None, costs=VERIFIED_COSTS):

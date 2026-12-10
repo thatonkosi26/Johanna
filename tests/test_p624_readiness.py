@@ -9,8 +9,13 @@ from datetime import UTC, datetime
 from test_decision_journal import _app
 from test_journal_store import raw, started
 
-from johanna import journal_store as js
-from johanna.operations import AUDIT_FULL_MAX_AGE, PAIR_MAX_AGE, ReadinessEvidence, readiness
+from johanna.backend.operations import (
+    AUDIT_FULL_MAX_AGE,
+    PAIR_MAX_AGE,
+    ReadinessEvidence,
+    readiness,
+)
+from johanna.persistence import journal_store as js
 
 
 class Clock:

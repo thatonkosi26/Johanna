@@ -11,9 +11,9 @@ import pytest
 from risk_fixtures import envelope, propose, synthetic_terms
 from test_journal_store import raw, started
 
-from johanna import journal_store as js
-from johanna.decision_journal import DecisionJournal
-from johanna.evidence import EvidenceError, EvidenceRegistry
+from johanna.persistence import journal_store as js
+from johanna.persistence.decision_journal import DecisionJournal
+from johanna.persistence.evidence import EvidenceError, EvidenceRegistry
 
 V6 = js.MIGRATIONS  # registered in P6.2b.5
 T0 = datetime(2026, 11, 19, 9, 0, tzinfo=UTC)

@@ -29,7 +29,7 @@ from test_browser_risk import _open, _serve_risk
 from test_browser_smoke import _load, _serve
 from test_browser_strategies import setup, show
 
-from johanna.decision_journal import CapturingAnalysis
+from johanna.persistence.decision_journal import CapturingAnalysis
 
 pytestmark = [
     pytest.mark.browser,

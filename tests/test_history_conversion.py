@@ -18,7 +18,8 @@ from pathlib import Path
 import pytest
 from test_history_exports import trading_opens
 
-from johanna.history_conversion import (
+from johanna.persistence.replay_registry import load_dataset
+from johanna.research.history_conversion import (
     FLAG_AFTER_GAP,
     FLAG_CLOSE_EARLY,
     FLAG_OPEN_EARLY,
@@ -31,10 +32,9 @@ from johanna.history_conversion import (
     verify_output,
     write_output,
 )
-from johanna.history_exports import classify_isolated_rows, parse_export
-from johanna.replay.config import DEFAULT_INSTRUMENTS, EvaluationProtocol, ExperimentConfig
-from johanna.replay.identity import IdentityError, check_symbol_identity
-from johanna.replay_registry import load_dataset
+from johanna.research.history_exports import classify_isolated_rows, parse_export
+from johanna.research.replay.config import DEFAULT_INSTRUMENTS, EvaluationProtocol, ExperimentConfig
+from johanna.research.replay.identity import IdentityError, check_symbol_identity
 
 ROOT = Path(__file__).resolve().parent.parent
 HEAD = "<DATE>\t<TIME>\t<OPEN>\t<HIGH>\t<LOW>\t<CLOSE>\t<TICKVOL>\t<VOL>\t<SPREAD>"

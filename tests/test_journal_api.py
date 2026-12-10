@@ -11,7 +11,7 @@ from risk_fixtures import BUY_LEVEL, PRODUCTION_COSTS, envelope, make_fake, prop
 from test_browser_smoke import _load, _serve
 from test_decision_journal import _app, _call
 
-from johanna.api import BackendAPI
+from johanna.backend.api import BackendAPI
 
 BROWSER = find_browser()
 

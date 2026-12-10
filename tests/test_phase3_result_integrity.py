@@ -70,16 +70,16 @@ from test_phase3_closure import _authorised, _proposal, _refused
 from test_strategy_integration import authorisation
 from test_window_validation import snapshot
 
-import johanna.strategy_coordination as sc
-from johanna.analysis import strategies as strategies_module
-from johanna.analysis import strategy_interface as si
-from johanna.analysis.strategy_contract import STRATEGY_IDS
-from johanna.analysis.strategy_interface import (
+import johanna.intelligence.strategy_coordination as sc
+from johanna.intelligence.analysis import strategies as strategies_module
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS
+from johanna.intelligence.analysis.strategy_interface import (
     candidate_id,
     result_integrity_errors,
     validate_result,
 )
-from johanna.strategy_coordination import (
+from johanna.intelligence.strategy_coordination import (
     CLASSIFICATION_VERSION,
     COORDINATION_VERSION,
     DEFECT,
@@ -457,7 +457,7 @@ def test_phase4_refuses_with_a_monkeypatched_coordinator(sid, case, monkeypatch)
     the suite: Phase 4's scan is independent of it."""
     env, _, propose = _forged(sid, case)
     genuine = copy.deepcopy(env["strategies"]["coordination"])
-    monkeypatch.setattr(sc, "coordinate", lambda suite: copy.deepcopy(genuine))
+    monkeypatch.setattr(sc, "coordinate", lambda suite, *a, **k: copy.deepcopy(genuine))
     _refused(propose(env), "evaluation_integrity")
 
 

@@ -27,16 +27,19 @@ import pytest
 from htf_fixtures import UTC_CLOCK, WINDOW, bars, iso, snapshot_at, utc
 from risk_fixtures import BUY_LEVEL, PINNED_AT, PRODUCTION_COSTS, bind_record, envelope, propose
 
-import johanna.market_analysis as market_analysis
-from johanna import risk_engine
-from johanna.adapters.mt5 import ServerClock
-from johanna.analysis import engine
-from johanna.analysis import strategy_range as rr
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.strategy_context import build_context
-from johanna.analysis.strategy_contract import NOT_APPLICABLE_STATUS
-from johanna.analysis.timeframes import HTF_NO_SNAPSHOT, HTF_PARTIAL_SESSION, HTF_STALE
-from johanna.market_analysis import MarketAnalysisService
+import johanna.intelligence.market_analysis as market_analysis
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.intelligence.analysis import engine
+from johanna.intelligence.analysis import strategy_range as rr
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.strategy_context import build_context
+from johanna.intelligence.analysis.strategy_contract import NOT_APPLICABLE_STATUS
+from johanna.intelligence.analysis.timeframes import HTF_NO_SNAPSHOT, HTF_PARTIAL_SESSION, HTF_STALE
+from johanna.intelligence.market_analysis import MarketAnalysisService
+from johanna.risk import risk_engine
 
 WED_1215 = utc(2026, 6, 17, 12, 15)  # mid H4 candle: the newest closed H4 closed at 12:00
 WED_1200 = utc(2026, 6, 17, 12, 0)  # M15 and H4 close together (A9: that H4 is usable)

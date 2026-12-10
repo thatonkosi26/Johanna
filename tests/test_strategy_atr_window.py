@@ -26,13 +26,13 @@ from dataclasses import replace
 import pytest
 from strategy_fixtures import breakout_spec, context, flat, iso, level, sweep_spec, t
 
-from johanna.analysis import strategy_breakout as br
-from johanna.analysis import strategy_range as rr
-from johanna.analysis import strategy_sweep as ls
-from johanna.analysis.engine import DEFAULT_PARAMETERS as T5
-from johanna.analysis.features import atr_validity, value_validity
-from johanna.analysis.indicators import atr_series, seed_weight
-from johanna.analysis.strategy_context import levels_at, window_candles
+from johanna.intelligence.analysis import strategy_breakout as br
+from johanna.intelligence.analysis import strategy_range as rr
+from johanna.intelligence.analysis import strategy_sweep as ls
+from johanna.intelligence.analysis.engine import DEFAULT_PARAMETERS as T5
+from johanna.intelligence.analysis.features import atr_validity, value_validity
+from johanna.intelligence.analysis.indicators import atr_series, seed_weight
+from johanna.intelligence.analysis.strategy_context import levels_at, window_candles
 
 PERIOD = T5.atr_period
 ALPHA = 1.0 / PERIOD
@@ -106,7 +106,7 @@ def test_h3_the_rule_is_t6s_own_single_definition() -> None:
     """``window_candles`` and T6's features use the same function (no second formula)."""
     import inspect  # noqa: PLC0415
 
-    from johanna.analysis import features, strategy_context  # noqa: PLC0415
+    from johanna.intelligence.analysis import features, strategy_context  # noqa: PLC0415
 
     assert "atr_validity(atr, i)" in inspect.getsource(strategy_context.window_candles)
     assert "return atr_validity(atr, j)" in inspect.getsource(features.compute_features)
@@ -269,12 +269,12 @@ def test_h3_decision_time_suite_is_byte_identical_with_and_without_the_safeguard
     from t6_fixtures import FRESH, trend_bars  # noqa: PLC0415
     from test_window_validation import snapshot  # noqa: PLC0415
 
-    from johanna.analysis.decision import (  # noqa: PLC0415
+    from johanna.intelligence.analysis.decision import (  # noqa: PLC0415
         capture_analysis,
         evaluate_market_snapshot_with_validation,
     )
-    from johanna.analysis.strategies import trend_continuation  # noqa: PLC0415
-    from johanna.analysis.strategy_context import build_context  # noqa: PLC0415
+    from johanna.intelligence.analysis.strategies import trend_continuation  # noqa: PLC0415
+    from johanna.intelligence.analysis.strategy_context import build_context  # noqa: PLC0415
 
     with capture_analysis() as cap:
         evaluated = evaluate_market_snapshot_with_validation(

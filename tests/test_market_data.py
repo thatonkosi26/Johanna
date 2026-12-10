@@ -4,8 +4,8 @@ from pathlib import Path
 import pyarrow as pa
 import pytest
 
-import johanna.market_data as market_data
-from johanna.market_data import BAR_SCHEMA, ParquetBarStore, validate_bar
+import johanna.persistence.market_data as market_data
+from johanna.persistence.market_data import BAR_SCHEMA, ParquetBarStore, validate_bar
 
 
 def synthetic_bar(

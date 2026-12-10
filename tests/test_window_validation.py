@@ -13,17 +13,17 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fake_mt5 import FakeMT5
 
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.analysis.continuity import TIMEFRAME_SECONDS
-from johanna.analysis.snapshot import build_snapshot
-from johanna.analysis.window import (
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
+from johanna.intelligence.analysis.continuity import TIMEFRAME_SECONDS
+from johanna.intelligence.analysis.snapshot import build_snapshot
+from johanna.intelligence.analysis.window import (
     ACCEPTED,
     D1_CONVENTION,
     PROVISIONAL,
     REJECTED,
     validate_window,
 )
-from johanna.live_market import LiveMarketService
 
 BASE = datetime(2026, 11, 11, 14, 0, 30, tzinfo=UTC)  # assembly reference (Wednesday)
 STEP = {"M1": 60, "H1": 3600, "D1": 86400}

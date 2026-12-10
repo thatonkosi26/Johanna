@@ -43,15 +43,15 @@ from test_strategy_integration import (
     with_breakout,
 )
 
-import johanna.analysis.strategies as strategies_module
-from johanna.analysis import strategy_breakout as br
-from johanna.analysis import strategy_interface as si
-from johanna.analysis import strategy_range as rr
-from johanna.analysis import strategy_sweep as ls
-from johanna.analysis.strategy_contract import STATUSES, STRATEGY_IDS
-from johanna.analysis.strategy_records import decision_records
-from johanna.decision_journal import analysis_record
-from johanna.strategy_coordination import coordinate
+import johanna.intelligence.analysis.strategies as strategies_module
+from johanna.intelligence.analysis import strategy_breakout as br
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis import strategy_range as rr
+from johanna.intelligence.analysis import strategy_sweep as ls
+from johanna.intelligence.analysis.strategy_contract import STATUSES, STRATEGY_IDS
+from johanna.intelligence.analysis.strategy_records import decision_records
+from johanna.intelligence.strategy_coordination import coordinate
+from johanna.persistence.decision_journal import analysis_record
 
 MODULES = {"breakout_retest": br, "range_reversal": rr, "liquidity_sweep_reversal": ls}
 TC, BR, RR, LS = STRATEGY_IDS

@@ -190,7 +190,7 @@ def test_c_recovery_from_e1_rejection_to_the_accepted_capture(page, served) -> N
 def test_c_recovery_also_on_the_overview_panel(page, served) -> None:
     """The compact Overview panel follows the same status (no stale state left behind)."""
     url, _, stub = served
-    _ready(page, url, "overview")
+    _ready(page, url, "market-ops")  # compact panel: Market Operations (2026-12-09)
     closed = _closed_t(page)
     _show(page, stub, aligned(_stale_envelope(), closed), "unavailable", "#analysis-compact-body")
     _show(page, stub, aligned(captured("r2_EURUSD_H1.json"), closed), "current",

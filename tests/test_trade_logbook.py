@@ -14,10 +14,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from test_journal_store import Acl, raw, started
 
-from johanna import journal_store as js
-from johanna.decision_journal import DecisionJournal
-from johanna.journal_store import DB_NAME, KEY_NAME, validate_pair
-from johanna.trade_logbook import BANNER, LogbookError, TradeLogbook
+from johanna.execution.trade_logbook import BANNER, LogbookError, TradeLogbook
+from johanna.persistence import journal_store as js
+from johanna.persistence.decision_journal import DecisionJournal
+from johanna.persistence.journal_store import DB_NAME, KEY_NAME, validate_pair
 
 NOW = datetime(2026, 11, 17, 12, 0, tzinfo=UTC)
 SPECS = {
@@ -184,6 +184,7 @@ def test_missing_protection_is_recordable_and_explicit(tmp_path, sl, tp, state) 
         "stop_loss": sl,
         "take_profit": tp,
         "effective_utc": "2026-11-17T11:00:00.000000Z",
+        "initial_stop_loss": sl,  # the stop recorded with the trade (R-multiple basis)
     }
 
 

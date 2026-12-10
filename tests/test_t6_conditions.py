@@ -9,8 +9,8 @@ from __future__ import annotations
 import pytest
 from t6_fixtures import base_features, level
 
-from johanna.analysis.conditions import classify_market
-from johanna.analysis.features import DecisionParameters
+from johanna.intelligence.analysis.conditions import classify_market
+from johanna.intelligence.analysis.features import DecisionParameters
 
 
 def dims(features, trusted=True):

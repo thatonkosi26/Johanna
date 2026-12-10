@@ -13,9 +13,9 @@ from types import SimpleNamespace
 import pytest
 from test_journal_store import raw, started
 
-from johanna import backups as bk
-from johanna import journal_store as js
-from johanna.backups import BackupManager, BackupPolicy, retention_plan
+from johanna.persistence import backups as bk
+from johanna.persistence import journal_store as js
+from johanna.persistence.backups import BackupManager, BackupPolicy, retention_plan
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "johanna"
 PLENTY = SimpleNamespace(free=10**12)
@@ -269,6 +269,6 @@ def test_policy_is_disabled_and_nothing_schedules_backups() -> None:
         if path.name != "backups.py":
             assert "create_routine" not in calls, path.name
             assert "prune_daily" not in calls, path.name
-    tree = ast.parse((SRC / "backups.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SRC / "persistence" / "backups.py").read_text(encoding="utf-8"))
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
     assert "Timer" not in names and "Thread" not in names

@@ -774,7 +774,7 @@ def test_serve_reuses_connections_for_the_real_application(tmp_path) -> None:
     with _serve(tmp_path, fake=FakeMT5(), server_out=out) as (url, _app):
         server = out[0]
         client = socket.create_connection(server.server_address, timeout=30)
-        for path in ("/", "/assets/app.js", "/assets/modules/overlay.js", "/api/dashboard"):
+        for path in ("/", "/assets/app.js", "/assets/shared/overlay.js", "/health"):
             client.sendall(_get(path))
             response = _read_response(client)
             assert response.status_line == "HTTP/1.1 200 OK", (path, response.status_line)
@@ -808,7 +808,12 @@ def test_serve_without_keep_alive_keeps_the_standard_http_1_0_server(tmp_path) -
 from browser_harness import Browser, find_browser  # noqa: E402
 
 BROWSER = find_browser()
-SESSION_KEY = "johanna.demo.session.v1"
+# Real authentication (2026-12-09): a server-side session; the same cookie is sent to every port
+# of 127.0.0.1, so isolation means the second server's account store does not accept it.
+SESSION_STATE = (
+    "fetch('/auth/session', {credentials: 'same-origin'}).then(r => r.json())"
+    ".then(p => p.authenticated === true)"
+)
 
 
 @pytest.fixture(scope="module")
@@ -852,7 +857,7 @@ def test_consecutive_servers_keep_ports_applications_data_and_storage_isolated(
     with _serve(first_dir, fake=FakeMT5(), server_out=out) as (first_url, first_app):
         _load(page, first_url)
         page.evaluate("localStorage.setItem('keepalive.marker', 'first')")
-        assert page.evaluate(f"sessionStorage.getItem('{SESSION_KEY}')") == "1"
+        assert page.evaluate(SESSION_STATE) is True
     first_server = out[0]
     first_requests = first_server.requests
     assert first_server.closing and first_server.active_connections() == []
@@ -864,6 +869,6 @@ def test_consecutive_servers_keep_ports_applications_data_and_storage_isolated(
         page.open(f"{second_url}#signin")
         page.wait_for("document.querySelector('#signin-form') !== null")
         assert page.evaluate("localStorage.getItem('keepalive.marker')") is None
-        assert page.evaluate(f"sessionStorage.getItem('{SESSION_KEY}')") is None
+        assert page.evaluate(SESSION_STATE) is False
         assert out[1].requests > 0
     assert first_server.requests == first_requests  # nothing reached the closed server

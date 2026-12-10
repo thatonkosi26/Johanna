@@ -11,7 +11,7 @@ import pytest
 from risk_fixtures import BUY_LEVEL, envelope
 from test_decision_journal import _app, _call
 
-from johanna.api import BackendAPI
+from johanna.backend.api import BackendAPI
 
 TRADE = "01JZZZZZZZZZZZZZZZZZZZZZZZ"
 
@@ -307,7 +307,7 @@ def test_logbook_uses_only_read_only_mt5_calls(tmp_path, monkeypatch) -> None:
 def test_logbook_source_has_no_execution_calls() -> None:
     from pathlib import Path
 
-    import johanna.trade_logbook as module
+    import johanna.execution.trade_logbook as module
 
     text = Path(module.__file__).read_text(encoding="utf-8")
     for forbidden in (

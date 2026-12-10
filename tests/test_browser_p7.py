@@ -172,7 +172,7 @@ def test_d16_synthetic_registry_approvals_are_labelled_never_production(page, tm
     from test_d15_d16_cost_gate import approve_all
     from test_risk_corrections import terms
 
-    from johanna.cost_gate import ProductionCostGate
+    from johanna.risk.cost_gate import ProductionCostGate
 
     served, url, app = _serve_risk(tmp_path, make_fake(), envelope(level=BUY_LEVEL))
     try:

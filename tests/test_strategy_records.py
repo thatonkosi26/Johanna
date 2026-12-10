@@ -19,10 +19,10 @@ from strategy_fixtures import RESISTANCE, breakout_spec, context
 from t6_fixtures import trend_bars
 from test_strategies import ctx_br, ctx_ls, ctx_rr, suite_for
 
-from johanna.analysis import strategy_interface as si
-from johanna.analysis import strategy_records as sr
-from johanna.analysis.strategies import evaluate_strategies
-from johanna.analysis.strategy_context import (
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis import strategy_records as sr
+from johanna.intelligence.analysis.strategies import evaluate_strategies
+from johanna.intelligence.analysis.strategy_context import (
     CONTEXT_VERSION,
     FrozenMap,
     MarketContext,
@@ -34,8 +34,8 @@ from johanna.analysis.strategy_context import (
     historical_market,
     unavailable,
 )
-from johanna.analysis.strategy_contract import STRATEGY_IDS, ContractError
-from johanna.decision_journal import analysis_record
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS, ContractError
+from johanna.persistence.decision_journal import analysis_record
 
 NO_T6 = si.EvaluationInputs(t6_result={})
 
@@ -430,7 +430,7 @@ def test_the_journal_persists_four_independent_records() -> None:
 
 
 def test_journal_identity_is_unchanged_by_the_richer_records() -> None:
-    from johanna.decision_journal import _sha256  # noqa: PLC0415
+    from johanna.persistence.decision_journal import _sha256  # noqa: PLC0415
 
     env = envelope()
     rec = analysis_record(env)

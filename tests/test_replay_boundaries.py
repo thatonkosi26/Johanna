@@ -13,7 +13,7 @@ import copy
 import pytest
 from replay_fixtures import DECISION, ENTRY, Sealed, bars_with
 
-from johanna.replay import (
+from johanna.research.replay import (
     FROZEN_PROTOCOL,
     CostAssumptions,
     ExperimentConfig,
@@ -21,8 +21,8 @@ from johanna.replay import (
     plan_period,
     run_replay,
 )
-from johanna.replay.metrics import summarise
-from johanna.replay.simulation import simulate
+from johanna.research.replay.metrics import summarise
+from johanna.research.replay.simulation import simulate
 
 DEV = FROZEN_PROTOCOL.development
 OOS = FROZEN_PROTOCOL.out_of_sample

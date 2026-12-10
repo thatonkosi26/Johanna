@@ -13,9 +13,9 @@ import pytest
 from test_decision_journal import _app, _call
 from test_journal_store import raw
 
-from johanna.api import BackendAPI
-from johanna.instance_lock import InstanceLockError
-from johanna.operations import _REMEDIATION, readiness
+from johanna.backend.api import BackendAPI
+from johanna.backend.operations import _REMEDIATION, readiness
+from johanna.infrastructure.instance_lock import InstanceLockError
 
 ROOT = Path(__file__).resolve().parents[1]
 CODES = {
@@ -87,7 +87,7 @@ def test_readiness_api_is_read_only_and_contains_nothing_sensitive(app, tmp_path
 
 
 def test_readiness_makes_no_mt5_read_or_journal_write() -> None:
-    tree = ast.parse((ROOT / "src/johanna/operations.py").read_text(encoding="utf-8"))
+    tree = ast.parse((ROOT / "src/johanna/backend/operations.py").read_text(encoding="utf-8"))
     calls = {
         n.func.attr
         for n in ast.walk(tree)
@@ -181,7 +181,7 @@ def test_every_remediation_points_to_a_runbook_section() -> None:
 def test_mt5_states_are_reported_exactly(app) -> None:
     """T-1: exact states, not 'any state'. A started backend that has not read MT5 is idle
     (ok); an MT5 failure is reported unavailable with its reason and a runbook pointer."""
-    from johanna.live_market import MarketUnavailable  # noqa: PLC0415
+    from johanna.integrations.live_market import MarketUnavailable  # noqa: PLC0415
 
     report = readiness(app)
     assert report["mt5"] == {**report["mt5"], "state": "idle", "access": "read_only"}

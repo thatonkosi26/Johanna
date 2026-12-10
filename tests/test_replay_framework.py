@@ -29,8 +29,8 @@ from risk_fixtures import (
 )
 from t6_fixtures import trend_bars
 
-import johanna.replay as replay_pkg
-from johanna.replay import (
+import johanna.research.replay as replay_pkg
+from johanna.research.replay import (
     CostAssumptions,
     DatasetError,
     ExperimentConfig,
@@ -39,10 +39,10 @@ from johanna.replay import (
     run_replay,
     validate_candles,
 )
-from johanna.replay.assessment import GROSS_FEASIBLE, NET_FEASIBLE, REJECTED, assess
-from johanna.replay.config import DEFAULT_INSTRUMENTS
-from johanna.replay.metrics import _r_stats
-from johanna.replay.simulation import UNFILLED, simulate
+from johanna.research.replay.assessment import GROSS_FEASIBLE, NET_FEASIBLE, REJECTED, assess
+from johanna.research.replay.config import DEFAULT_INSTRUMENTS
+from johanna.research.replay.metrics import _r_stats
+from johanna.research.replay.simulation import UNFILLED, simulate
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -401,15 +401,15 @@ def test_end_to_end_with_a_completed_trade_and_aggregation() -> None:
 
 # ---------------------------------------------------------------- 6. safety
 FORBIDDEN_IMPORTS = (
-    "johanna.live_market",
-    "johanna.adapters",
-    "johanna.journal_store",
-    "johanna.decision_journal",
-    "johanna.api",
-    "johanna.application",
-    "johanna.shadow_evaluation",
-    "johanna.persistence",
-    "johanna.market_data",
+    "johanna.integrations.live_market",
+    "johanna.integrations.adapters",
+    "johanna.persistence.journal_store",
+    "johanna.persistence.decision_journal",
+    "johanna.backend.api",
+    "johanna.backend.application",
+    "johanna.intelligence.shadow_evaluation",
+    "johanna.persistence.app_store",
+    "johanna.persistence.market_data",
     "MetaTrader5",
     "socket",
     "urllib",

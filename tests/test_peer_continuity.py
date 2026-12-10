@@ -14,8 +14,8 @@ from datetime import timedelta
 import pytest
 from htf_fixtures import bars, iso, utc
 
-from johanna import market_analysis
-from johanna.analysis.continuity import (
+from johanna.intelligence import market_analysis
+from johanna.intelligence.analysis.continuity import (
     CONFIGURED_CLOSURE,
     MARKET_WIDE_UNVERIFIED,
     SYMBOL_MISSING,
@@ -23,12 +23,15 @@ from johanna.analysis.continuity import (
     analyse_continuity,
     peer_evidence,
 )
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.strategies import evaluate_strategies
-from johanna.analysis.timeframes import historical_snapshot
-from johanna.analysis.window import validate_window
-from johanna.market_analysis import MarketAnalysisService
-from johanna.strategy_coordination import coordinate
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.strategies import evaluate_strategies
+from johanna.intelligence.analysis.timeframes import historical_snapshot
+from johanna.intelligence.analysis.window import validate_window
+from johanna.intelligence.market_analysis import MarketAnalysisService
+from johanna.intelligence.strategy_coordination import coordinate
 
 WED = utc(2026, 6, 17, 12)  # a mid-week H1 decision time (US summer time)
 HOLE = utc(2026, 6, 16, 9)  # a mid-week H1 slot removed from the evaluated symbol
@@ -439,7 +442,7 @@ def _service(sources, failing=()):
 
 
 def test_the_peer_universe_is_the_configured_universe() -> None:
-    from johanna.shadow_evaluation import PAIRS  # noqa: PLC0415
+    from johanna.intelligence.shadow_evaluation import PAIRS  # noqa: PLC0415
 
     assert market_analysis.PEER_UNIVERSE == tuple(PAIRS)
 

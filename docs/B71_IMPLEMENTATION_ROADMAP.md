@@ -1,5 +1,7 @@
 # B7.1 — UI Implementation Roadmap
 
+> **SUPERSEDED 2026-12-09.** The B7.3–B7.7 stages below were replaced by the owner-authorised desktop transformation (`JOHANNA_DESKTOP_TRANSFORMATION_REPORT_2026-12-09.md`). The authoritative roadmap is [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md) (§9). Kept as a historical record.
+
 Proposal only. Each stage is separately approved, keeps the existing browser tests green, adds
 its own browser tests, and never activates a backend capability.
 

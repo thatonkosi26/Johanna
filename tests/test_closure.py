@@ -13,10 +13,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fake_mt5 import FakeMT5
 
-from johanna import live_market
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.analysis import closure
-from johanna.analysis.closure import (
+from johanna.integrations import live_market
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService, bar_is_complete
+from johanna.intelligence.analysis import closure
+from johanna.intelligence.analysis.closure import (
     CLOCK_ONLY,
     COMPLETION_GRACE,
     FORMING,
@@ -24,8 +25,7 @@ from johanna.analysis.closure import (
     classify_closure,
     is_complete,
 )
-from johanna.analysis.window import validate_window
-from johanna.live_market import LiveMarketService, bar_is_complete
+from johanna.intelligence.analysis.window import validate_window
 
 CLOSE = datetime(2026, 11, 11, 14, 0, tzinfo=UTC)
 MS = timedelta(milliseconds=1)

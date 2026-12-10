@@ -14,16 +14,16 @@ from test_analysis_engine import history
 from test_market_analysis import FRESH_AT, FakeLive, service
 from test_window_validation import snapshot
 
-from johanna import market_analysis
-from johanna.analysis import decision
-from johanna.analysis.decision import (
+from johanna.intelligence import market_analysis
+from johanna.intelligence.analysis import decision
+from johanna.intelligence.analysis.decision import (
     capture_analysis,
     evaluate_market_snapshot,
     evaluate_market_snapshot_with_validation,
 )
-from johanna.analysis.engine import analyse_window
-from johanna.analysis.indicators import ema_series
-from johanna.market_analysis import OVERLAY_LIMIT, overlay_payload
+from johanna.intelligence.analysis.engine import analyse_window
+from johanna.intelligence.analysis.indicators import ema_series
+from johanna.intelligence.market_analysis import OVERLAY_LIMIT, overlay_payload
 
 
 def _captured(bars, **kwargs):

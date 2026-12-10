@@ -21,8 +21,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from johanna.costs.calculator import CostConfig, Direction, ExitLeg, TradeCostRequest
-from johanna.costs.models import (
+from johanna.risk.costs.calculator import CostConfig, Direction, ExitLeg, TradeCostRequest
+from johanna.risk.costs.models import (
     Category,
     CommissionConvention,
     CommissionTerms,
@@ -44,7 +44,7 @@ from johanna.costs.models import (
     SwapTerms,
     TimestampBasis,
 )
-from johanna.costs.validation import ValidityPolicy
+from johanna.risk.costs.validation import ValidityPolicy
 
 BROKER = "SyntheticTestBroker"
 SYMBOL = "EURUSDz"

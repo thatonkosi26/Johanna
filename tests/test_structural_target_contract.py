@@ -13,10 +13,17 @@ import random
 import pytest
 from t6_fixtures import base_features, level, reflect_features
 
-from johanna.analysis.conditions import classify_market
-from johanna.analysis.features import DEFAULT_DECISION_PARAMETERS, select_clearance_level
-from johanna.analysis.setups import LEVEL_CHECK_CODES, clearance, evaluate_trend_continuation
-from johanna.analysis.targets import (
+from johanna.intelligence.analysis.conditions import classify_market
+from johanna.intelligence.analysis.features import (
+    DEFAULT_DECISION_PARAMETERS,
+    select_clearance_level,
+)
+from johanna.intelligence.analysis.setups import (
+    LEVEL_CHECK_CODES,
+    clearance,
+    evaluate_trend_continuation,
+)
+from johanna.intelligence.analysis.targets import (
     DIRECTIONS,
     INVALID_DIRECTION,
     INVALID_TARGET_EVIDENCE,
@@ -365,7 +372,7 @@ def test_property_real_pipeline_candidates_carry_contract_valid_targets(sign, co
     the shared contract; without an opposing level (``target=False``) there is no R7."""
     from t6_fixtures import pipeline, trend_bars  # noqa: PLC0415
 
-    from johanna.analysis.decision import evaluate_market  # noqa: PLC0415
+    from johanna.intelligence.analysis.decision import evaluate_market  # noqa: PLC0415
 
     direction = "bullish" if sign == 1 else "bearish"
     r = evaluate_market(*pipeline(trend_bars(count, sign=sign)))

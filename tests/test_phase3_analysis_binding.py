@@ -40,15 +40,15 @@ from test_phase3_result_integrity import OTHERS, _genuine, _phase4, _results, _s
 from test_strategy_integration import authorisation
 from test_window_validation import candle, snapshot
 
-import johanna.strategy_coordination as sc
-from johanna.analysis import strategy_interface as si
-from johanna.analysis.strategy_contract import STRATEGY_IDS
-from johanna.analysis.strategy_interface import (
+import johanna.intelligence.strategy_coordination as sc
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS
+from johanna.intelligence.analysis.strategy_interface import (
     ANALYSIS_BINDING_FIELDS,
     analysis_binding_errors,
     result_integrity_errors,
 )
-from johanna.strategy_coordination import coordinate
+from johanna.intelligence.strategy_coordination import coordinate
 
 TC, BR, RR, LS = STRATEGY_IDS
 AUTHORISING = "CANDIDATE_FOR_PHASE4_REVIEW"
@@ -308,7 +308,7 @@ def test_phase4_refuses_with_an_altered_integrity_block(sid, key) -> None:
 def test_phase4_refuses_with_a_monkeypatched_coordinator(sid, key, monkeypatch) -> None:
     env, propose, victim = _forged_victim(sid, key)
     genuine = copy.deepcopy(env["strategies"]["coordination"])
-    monkeypatch.setattr(sc, "coordinate", lambda suite: copy.deepcopy(genuine))
+    monkeypatch.setattr(sc, "coordinate", lambda suite, *a, **k: copy.deepcopy(genuine))
     assert victim in _refused(propose(env), "evaluation_integrity")["reason"]
 
 

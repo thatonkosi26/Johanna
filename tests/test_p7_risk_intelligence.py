@@ -31,8 +31,8 @@ from test_risk_corrections import run, terms
 from test_risk_safeguards import rich
 from test_strategy_integration import br_level, proposal, record
 
-from johanna import risk_engine
-from johanna.risk_engine import (
+from johanna.risk import risk_engine
+from johanna.risk.risk_engine import (
     APPROVED,
     CATEGORIES,
     MANDATORY_AREAS,
@@ -70,7 +70,7 @@ WIDE_CURRENCY = RiskPolicy(max_currency_risk=0.05)  # isolates the correlation l
 
 # ---------------------------------------------------------------- RE-1 / RE-2 structure
 def test_version_area_and_categories_are_published() -> None:
-    assert RISK_ENGINE_VERSION == 8 and MANDATORY_AREAS[-1] == "exposure"
+    assert RISK_ENGINE_VERSION == 9 and MANDATORY_AREAS[-1] == "exposure"
     result = propose()
     assert result["status"] == APPROVED, check_ids(result, "unverified")
     exposure = result["validations"]["exposure"]

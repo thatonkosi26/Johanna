@@ -9,9 +9,9 @@ import pytest
 from test_journal_store import raw, started
 from test_p2_schema_v5 import build_v4, pairs, snapshot
 
-from johanna import journal_store as js
-from johanna.journal_store import DB_NAME, KEY_NAME, migration_statements, validate_pair
-from johanna.notifications import InMemoryAdapter, NotificationCenter
+from johanna.infrastructure.notifications import InMemoryAdapter, NotificationCenter
+from johanna.persistence import journal_store as js
+from johanna.persistence.journal_store import DB_NAME, KEY_NAME, migration_statements, validate_pair
 
 V6 = js.MIGRATIONS  # registered in P6.2b.5
 V5 = js.MIGRATIONS[:5]
@@ -184,7 +184,7 @@ def test_v6_refusal_cases_change_nothing(tmp_path, case) -> None:
 def test_readiness_reports_v6_as_registered_and_installed(tmp_path) -> None:
     from test_decision_journal import _app  # noqa: PLC0415
 
-    from johanna.operations import readiness  # noqa: PLC0415
+    from johanna.backend.operations import readiness  # noqa: PLC0415
 
     app = _app(tmp_path)
     app.start()

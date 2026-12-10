@@ -22,12 +22,12 @@ from pathlib import Path
 import pytest
 from fake_mt5 import FakeMT5
 
-import johanna.live_market as live_market
-from johanna.adapters.mt5 import MetaTrader5Adapter, ServerClock
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.live_market import (
+import johanna.integrations.live_market as live_market
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter, ServerClock
+from johanna.integrations.live_market import (
     CACHED,
     COMPLETION_GRACE,
     LIVE,
@@ -37,8 +37,8 @@ from johanna.live_market import (
     MarketUnavailable,
     bar_is_complete,
 )
-from johanna.live_market import find_running_terminal as real_find
-from johanna.persistence import MAX_WATCHLIST
+from johanna.integrations.live_market import find_running_terminal as real_find
+from johanna.persistence.app_store import MAX_WATCHLIST
 
 # ``real_find`` is bound at import, before conftest swaps the module attribute for a
 # refusal that keeps every other test away from a real terminal.

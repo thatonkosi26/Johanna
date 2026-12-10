@@ -22,23 +22,24 @@ from http.server import BaseHTTPRequestHandler
 from wsgiref.simple_server import ServerHandler, WSGIRequestHandler
 
 import pytest
+from auth_fixtures import ADMIN_PASSWORD, ADMIN_USERNAME, bootstrap_admin, make_auth
 from browser_harness import Browser, find_browser
 from fake_mt5 import READ_ONLY_CALLS, FakeMT5
 
 from johanna.__main__ import ExclusiveWSGIServer
-from johanna.adapters.economic_calendar import (
+from johanna.backend.application import JohannaApplication
+from johanna.backend.data_services import week_start_utc
+from johanna.backend.server import build_wsgi_app
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.economic_calendar import (
     CalendarSnapshot,
     Freshness,
     WeeklySnapshotCache,
     normalize_event,
 )
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.data_services import week_start_utc
-from johanna.live_market import LiveMarketService
-from johanna.market_data import ParquetBarStore
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
+from johanna.persistence.market_data import ParquetBarStore
 
 BROWSER = find_browser()
 pytestmark = [
@@ -49,17 +50,17 @@ pytestmark = [
 # UI/UX redesign (2026-12-01): every page id kept; headings renamed to the eight-destination
 # information architecture; the new pages (Strategies, Configuration sections) added.
 NAV = {
-    "overview": "Overview",
+    "overview": "Home",  # trader-first redesign (2026-12-09)
     "charts": "Chart",
     "markets": "Watchlist",
     "calendar": "Economic Calendar",
-    "risk": "Current Candidate",
+    "risk": "Risk Proposals",  # admin workspace since 2026-12-09
     "signals": "Decision Log",
-    "positions": "Positions & Reconciliation",
+    "positions": "Positions",
     "account": "Account & Instruments",
-    "history": "Trade History",
+    "history": "Trade Journal",
     "strategies": "Strategies",
-    "analytics": "Performance",
+    "analytics": "Shadow Research",  # desktop transformation: Admin -> Research
     "configuration": "Trading Profile",
     "config-risk": "Risk Management",
     "config-sessions": "Trading Sessions",
@@ -67,7 +68,29 @@ NAV = {
     "config-restrictions": "Restrictions & Preferences",
     "control": "System & Safeguards",
     "evidence": "Costs & Evidence",
-    "settings": "Workstation Preferences",
+    "settings": "Preferences",
+    # desktop transformation (2026-12-09): new Trader and Admin workspace pages
+    "agent": "Johanna",
+    "performance": "Journal Statistics (manual)",  # renamed 2026-12-10 (owner)
+    "guardrails": "Risk Protection",
+    "profile": "Profile & Security",
+    "admin": "Admin Dashboard",
+    "users": "User Management",
+    "audit": "Audit Log",
+    "research-tools": "Models & Replay",
+    # workspace features (EdgeFlo-inspired areas, account configuration, AI settings)
+    "trading": "Opportunities",
+    "news": "News & Events",
+    "notebook": "Notebook",
+    "edge": "Results by Setup",
+    "intelligence": "Ask Johanna",
+    "sanctuary": "Sanctuary",
+    "academy": "Academy",
+    "account-config": "Account Configuration",
+    "ai-settings": "AI & Intelligence",
+    # trader-first redesign (2026-12-09): administrator engine pages
+    "market-ops": "Market Operations",
+    "engine-flow": "How the Engine Works",
 }
 
 
@@ -485,12 +508,22 @@ def _serve(
     clock=None,
     keep_alive: bool = True,
     server_out: list | None = None,
+    auth_out: list | None = None,
+    bootstrap: bool = True,
+    owner_setup: bool = False,
 ):
     """Serve the real app; ``fake=None`` means the MT5 terminal is not running.
 
     ``keep_alive=False`` keeps the standard one-request-per-connection HTTP/1.0 handler.
-    ``server_out`` (test diagnostics) receives the server instance."""
-    config = replace(AppConfig.load(environ={}), storage=StorageConfig(tmp_path))
+    ``server_out`` (test diagnostics) receives the server instance. ``owner_setup`` turns on the
+    administrator setup gate (production default); off here so the page tests can open every
+    page with the unset test policy (tests/test_browser_owner_setup.py covers the gate)."""
+    base = AppConfig.load(environ={})
+    config = replace(
+        base,
+        storage=StorageConfig(tmp_path),
+        auth=replace(base.auth, require_owner_setup=owner_setup),
+    )
     live = LiveMarketService(
         adapter_factory=lambda: MetaTrader5Adapter(mt5_module=fake),
         terminal_running=lambda: fake is not None,
@@ -505,7 +538,16 @@ def _serve(
         server = ExclusiveWSGIServer(("127.0.0.1", 0), _QuietHandler)
     if server_out is not None:
         server_out.append(server)
-    server.set_app(BackendAPI(app))
+    # The production composition: authentication gate in front of the business router, with an
+    # isolated account store (outside the application data directory) and a seeded administrator.
+    auth_dir = tmp_path.parent / f"{tmp_path.name}-accounts"
+    auth_dir.mkdir(exist_ok=True)
+    auth = make_auth(auth_dir)
+    if bootstrap:
+        bootstrap_admin(auth)
+    if auth_out is not None:
+        auth_out.append(auth)
+    server.set_app(build_wsgi_app(app, auth))
     app.start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -567,18 +609,31 @@ def _eventually(predicate, timeout: float = 10.0) -> None:
         time.sleep(0.05)
 
 
-def _load(page, url: str, hash_: str = "overview") -> None:
-    # Dashboard suites start in an authenticated demo session; public-route behavior is covered
-    # separately by the authentication flow test in test_browser_redesign.py.
+def _load(page, url: str, hash_: str = "market-ops") -> None:
+    # Default page: Market Operations, which carries the former Overview's quote strip, chart,
+    # watchlist and market information unchanged (trader-first redesign, 2026-12-09).
+    # Dashboard suites sign in through the real sign-in form as the seeded administrator (server
+    # session cookie + CSRF token); the authentication flows are covered in test_browser_auth.py.
+    page.open("about:blank")  # a real reload: a fragment-only change keeps the same document
     page.open(f"{url}#signin")
-    page.wait_for("document.querySelector('#signin-form') !== null")  # app.js renders it
+    # app.js renders the form, or (session cookie still valid) redirects into the workspace
+    page.wait_for(
+        "document.querySelector('#signin-form') !== null"
+        " || document.querySelector('#app-shell')?.hidden === false"
+    )
+    if page.evaluate("document.querySelector('#signin-form') === null"):
+        page.open(f"{url}#{hash_}")
+        page.wait_for("document.querySelector('.page-heading h1')")
+        return
     page.evaluate(
-        "document.querySelector('[name=\"username\"]').value = 'johanna@admin.com';"
-        " document.querySelector('[name=\"password\"]').value = '@Thato2607#';"
+        f"document.querySelector('[name=\"username\"]').value = {json.dumps(ADMIN_USERNAME)};"
+        f" document.querySelector('[name=\"password\"]').value = {json.dumps(ADMIN_PASSWORD)};"
         " document.querySelector('#signin-form').requestSubmit();"
     )
-    page.wait_for("location.hash === '#overview'")
-    if hash_ != "overview":
+    page.wait_for(
+        "location.hash === '#admin' && document.querySelector('#app-shell')?.hidden === false"
+    )
+    if hash_ != "admin":
         page.open(f"{url}#{hash_}")
     page.wait_for("document.querySelector('.page-heading h1')")
 
@@ -615,11 +670,6 @@ def test_overview_shows_live_mt5_quotes_and_candles(page, tmp_path) -> None:
         strip = page.evaluate(_text(".quote-strip"))
         assert "1.08512" in strip and "1.08519" in strip and "0.7 pips" in strip
         assert "LIVE" in strip
-        page.wait_for("document.querySelector('#chart-status')?.textContent.includes('300 bars')")
-        assert "LIVE" in page.evaluate(_text("#chart-status"))
-        assert page.evaluate("document.querySelector('#chart-empty').hidden") is True
-        colours = _canvas_colours(page)
-        assert colours["green"] > 0 and colours["red"] > 0, colours  # real candlesticks
         assert "LIVE" in _watch_row(page, "EURUSD")
         assert "UNAVAILABLE" in _watch_row(page, "GBPUSD")  # not offered by the fake broker
         info = page.evaluate(_text("#market-info"))
@@ -636,6 +686,14 @@ def test_overview_shows_live_mt5_quotes_and_candles(page, tmp_path) -> None:
             "broker execution",
         ):
             assert placeholder not in overview.lower()
+        # The MT5 candle chart is on Markets > Chart only (owner decision 2026-12-10: one chart
+        # on the administrator side; Market Operations links to it).
+        _load(page, url, "charts")
+        page.wait_for("document.querySelector('#chart-status')?.textContent.includes('300 bars')")
+        assert "LIVE" in page.evaluate(_text("#chart-status"))
+        assert page.evaluate("document.querySelector('#chart-empty').hidden") is True
+        colours = _canvas_colours(page)
+        assert colours["green"] > 0 and colours["red"] > 0, colours  # real candlesticks
         assert set(fake.calls) <= READ_ONLY_CALLS
 
 
@@ -651,7 +709,7 @@ def test_live_quotes_refresh_on_demand(page, tmp_path) -> None:
 def test_selecting_pair_and_timeframe_fetches_new_bars(page, tmp_path) -> None:
     fake = FakeMT5()
     with _serve(tmp_path, fake=fake) as (url, app):
-        _load(page, url)
+        _load(page, url, "charts")  # the MT5 chart's page (2026-12-10)
         page.wait_for("document.querySelector('#chart-status')?.textContent.includes('bars')")
         page.select("#pair-select", "USDJPY")
         page.wait_for("document.querySelector('.chart-symbol')?.textContent === 'USDJPY'")
@@ -737,6 +795,7 @@ def test_closed_terminal_is_unavailable_and_archive_is_marked_cached(page, tmp_p
         assert "MT5 terminal is not running" in page.evaluate(_text(".quote-strip"))
         assert "UNAVAILABLE" in _watch_row(page, "EURUSD")
         assert "1.1" not in page.evaluate(_text("#watchlist-body"))  # no prices invented
+        _load(page, url, "charts")  # the MT5 chart's page (2026-12-10)
         page.wait_for("document.querySelector('#chart-status')?.textContent.includes('CACHED')")
         notice = page.evaluate(_text("#chart-notice"))
         assert "not live" in notice and "MT5 server time, not UTC" in notice
@@ -797,25 +856,52 @@ def test_phone_width_has_no_horizontal_page_overflow(page, tmp_path, page_id) ->
         assert overflow <= 0, f"{page_id} overflows by {overflow}px at 400px"
 
 
-def test_mobile_menu_and_desktop_sidebar(page, tmp_path) -> None:
+def test_floating_navbar_and_more_sheet(page, tmp_path) -> None:
+    """Desktop transformation: the sidebar is replaced by the floating glass navbar (five
+    destinations + More) at every width; the More sheet lists every page and closes after use."""
     with _serve(tmp_path) as (url, _):
         page.set_viewport(400, 900, mobile=True)
-        _load(page, url)
+        _load(page, url, "overview")
         assert (
-            page.evaluate("getComputedStyle(document.querySelector('#mobile-menu')).display")
-            != "none"
+            page.evaluate("getComputedStyle(document.querySelector('#navbar')).display") != "none"
         )
-        page.click("#mobile-menu")
-        page.wait_for("document.querySelector('#sidebar').classList.contains('open')")
+        assert page.evaluate("document.querySelectorAll('#navbar .navbar-item').length") == 6
+        assert page.evaluate("document.querySelector('#workspace-sheet').hidden")
+        page.click("#navbar [data-sheet-toggle]")
+        page.wait_for("document.querySelector('#workspace-sheet').hidden === false")
+        assert (
+            page.evaluate(
+                "document.querySelector('[data-sheet-toggle]').getAttribute('aria-expanded')"
+            )
+            == "true"
+        )
         page.click('#primary-nav [data-page="markets"]')
         page.wait_for("location.hash === '#markets'")
-        assert not page.evaluate("document.querySelector('#sidebar').classList.contains('open')")
+        assert page.evaluate("document.querySelector('#workspace-sheet').hidden")
         page.set_viewport(1600, 1000)
-        _load(page, url)
+        _load(page, url, "overview")
         assert (
-            page.evaluate("getComputedStyle(document.querySelector('#mobile-menu')).display")
-            == "none"
+            page.evaluate(
+                "document.querySelector('#navbar [aria-current=\"page\"]')?.dataset.navTarget"
+            )
+            == "overview"
         )
+        # Trader redesign (2026-12-10): Home, Trading, Opportunities, Positions, Journal; the
+        # chart lives on the Trading page and the standalone Charts page is under More.
+        page.click('#navbar [data-nav-target="order"]')
+        page.wait_for("location.hash === '#order'")
+        assert (
+            page.evaluate(
+                "document.querySelector('#navbar [aria-current=\"page\"]')?.dataset.navTarget"
+            )
+            == "order"
+        )
+        # Alt+4 opens the fourth destination from the keyboard: Positions.
+        page.evaluate(
+            "document.dispatchEvent(new KeyboardEvent('keydown',"
+            " {key: '4', altKey: true, bubbles: true}))"
+        )
+        page.wait_for("location.hash === '#positions'")
 
 
 # ---------------------------------------------------------------- audit remediation (H1/M3/M4/M7)

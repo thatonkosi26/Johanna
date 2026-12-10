@@ -23,12 +23,12 @@ from cost_fixtures import (
     swap,
 )
 
-from johanna.costs import commission as cm
-from johanna.costs import slippage as sl
-from johanna.costs import spread as sp
-from johanna.costs import swap as sw
-from johanna.costs.conversion import ConversionUnavailable, Converter, round_money
-from johanna.costs.models import (
+from johanna.risk.costs import commission as cm
+from johanna.risk.costs import slippage as sl
+from johanna.risk.costs import spread as sp
+from johanna.risk.costs import swap as sw
+from johanna.risk.costs.conversion import ConversionUnavailable, Converter, round_money
+from johanna.risk.costs.models import (
     Category,
     CommissionConvention,
     CommissionTerms,
@@ -50,8 +50,8 @@ from johanna.costs.models import (
     SwapTerms,
     TimestampBasis,
 )
-from johanna.costs.spread import InsufficientEvidence
-from johanna.costs.validation import ValidityPolicy, assess
+from johanna.risk.costs.spread import InsufficientEvidence
+from johanna.risk.costs.validation import ValidityPolicy, assess
 
 D = Decimal
 

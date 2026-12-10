@@ -254,7 +254,7 @@ def test_no_production_db_or_order_history_or_trade_api_in_collector_source():
     source = Path(collector.__file__).read_text(encoding="utf-8")
     assert "order_send" not in source
     assert "history_deals" not in source and "history_orders" not in source
-    assert "sqlite3" not in source and "johanna.persistence" not in source
+    assert "sqlite3" not in source and "johanna.persistence.app_store" not in source
 
 
 # ---------------------------------------------------------------- Standard Cent / USC (D15)
@@ -308,7 +308,7 @@ def test_standard_cent_usc_account_is_accepted_but_not_conclusive(monkeypatch):
 
 def test_fingerprints_match_the_risk_engine_check(monkeypatch):
     """The collector's fingerprint is computed exactly as the Risk Engine's live check."""
-    from johanna.cost_evidence import broker_terms_fingerprint
+    from johanna.risk.cost_evidence import broker_terms_fingerprint
 
     setup_guard(monkeypatch)
     report = collector.collect(cent_mt5())

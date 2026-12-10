@@ -34,7 +34,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from johanna.live_market import DEFAULT_PAIRS, MarketUnavailable, find_running_terminal
+from johanna.integrations.live_market import DEFAULT_PAIRS, MarketUnavailable, find_running_terminal
 
 READ_ONLY_CALLS = frozenset(
     {

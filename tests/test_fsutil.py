@@ -7,7 +7,7 @@ import threading
 
 import pytest
 
-from johanna.fsutil import replace_with_retry
+from johanna.infrastructure.fsutil import replace_with_retry
 
 
 def test_replace_waits_for_a_transient_reader(tmp_path) -> None:

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from johanna.adapters.economic_calendar import (
+from johanna.integrations.adapters.economic_calendar import (
     CachedEconomicCalendar,
     CalendarAdapterError,
     CalendarFetchResult,

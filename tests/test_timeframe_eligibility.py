@@ -15,9 +15,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from johanna.decision_cycle import DecisionCycleService
-from johanna.final_decision import NO_TRADE, REVIEW_MANUAL, resolve
-from johanna.opportunities import (
+from johanna.intelligence.decision_cycle import DecisionCycleService
+from johanna.intelligence.final_decision import NO_TRADE, REVIEW_MANUAL, resolve
+from johanna.intelligence.opportunities import (
     ACTIONABLE,
     APPROVED_RESEARCH_ONLY,
     DECISION_TIMEFRAME,
@@ -25,7 +25,7 @@ from johanna.opportunities import (
     link_opportunities,
     rank,
 )
-from johanna.risk_engine import APPROVED, MANDATORY_AREAS
+from johanna.risk.risk_engine import APPROVED, MANDATORY_AREAS
 
 NOW = datetime(2026, 11, 18, 12, 0, 30, tzinfo=UTC)
 VALID_UNTIL = (NOW + timedelta(minutes=10)).isoformat().replace("+00:00", "Z")

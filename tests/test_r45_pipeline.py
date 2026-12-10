@@ -17,8 +17,8 @@ import pytest
 from r45_fixtures import AT, M15, StubCalendar, build, buy, event, run, sell, snapshot
 from risk_fixtures import BUY_SYMBOLS, SELL_SYMBOLS, pinned_fake
 
-from johanna.opportunities import ACTIONABLE, CycleRequestError
-from johanna.risk_engine import STRATEGY_IDS
+from johanna.intelligence.opportunities import ACTIONABLE, CycleRequestError
+from johanna.risk.risk_engine import STRATEGY_IDS
 
 PAIR = "EURUSD"
 
@@ -72,7 +72,7 @@ def test_reruns_are_identical(buy_cycle) -> None:  # R4-D5-AC1
 # ---------------------------------------------------------------- RE outcomes stay authoritative
 def test_production_costs_never_give_review_manual() -> None:
     """With no verified cost terms the RE cannot approve: nothing here can upgrade it."""
-    from johanna.cost_evidence import CostTerms
+    from johanna.risk.cost_evidence import CostTerms
 
     out = run({(PAIR, "M15"): buy("M15")}, M15, cost_terms=CostTerms())
     assert out["final_decision"]["state"] == "NO_TRADE"

@@ -20,9 +20,10 @@ from risk_fixtures import (
     synthetic_terms,
 )
 
-from johanna.cost_evidence import CostComponent
-from johanna.decision_journal import risk_record
-from johanna.risk_engine import (
+from johanna.intelligence.shadow_evaluation import risk_gates
+from johanna.persistence.decision_journal import risk_record
+from johanna.risk.cost_evidence import CostComponent
+from johanna.risk.risk_engine import (
     APPROVED,
     COST_TERMS,
     COST_TERMS_MAX_AGE,
@@ -35,7 +36,6 @@ from johanna.risk_engine import (
     cost_terms_version,
     policy_fingerprint,
 )
-from johanna.shadow_evaluation import risk_gates
 
 # Stop-loss 125 points below the ask: 0.04 lot x 125 USC/lot = exactly the 5.00 USC budget
 # (0.5% of the fake account's 1000 USC equity).
@@ -179,7 +179,7 @@ def test_m4_versions_are_reported_and_stable() -> None:
     second = propose(costs=PRODUCTION_COSTS)["versions"]
     assert first == second
     assert (
-        first["risk_engine_version"] == RISK_ENGINE_VERSION == 8
+        first["risk_engine_version"] == RISK_ENGINE_VERSION == 9
     )  # 5 since the four-strategy suite; 7 H-1; 8 Phase 7 (exposure area, bounds mode)
     assert first["policy_fingerprint"] == policy_fingerprint(RISK_POLICY)
     assert first["policy_fingerprint"].startswith("sha256:")

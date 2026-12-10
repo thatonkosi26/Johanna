@@ -1,0 +1,3 @@
+SKIPPED [1] tests\test_journal_store.py:107: POSIX chmod
+6453 passed, 1 skipped in 1535.20s (0:25:35)
+exit=0

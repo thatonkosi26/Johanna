@@ -16,11 +16,11 @@ from io import BytesIO
 
 import pytest
 
-from johanna import trading_config as tc
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.risk_engine import RiskPolicy
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.persistence import trading_config as tc
+from johanna.risk.risk_engine import RiskPolicy
 
 APPROVED = {  # the user's approved profile (UI/UX brief §6)
     "trading_profile": {
@@ -122,40 +122,47 @@ def test_an_invalid_save_writes_nothing(tmp_path) -> None:
 
 
 # ====================================================================== saved vs active
-def test_saved_preferences_are_compared_with_the_fixed_policy_never_applied() -> None:
+def test_saved_risk_preferences_replace_the_built_in_policy() -> None:
+    # Owner decision 2026-12-10 (full override): the saved risk values are applied.
     fields = tc.field_status(tc.validate(APPROVED))
-    assert fields["risk.risk_per_trade_pct"] == {
-        "status": "conflict",
-        "saved": 1.0,
-        "active": 0.5,
-        "reason": "the enforced policy is fixed; changing it needs a separate approval",
-    }
-    assert fields["risk.risk_capital_reference"]["status"] == "conflict"
-    assert fields["risk.risk_capital_reference"]["active"] == "equity"
-    assert fields["risk.min_reward_risk"]["status"] == "matches_active"
+    assert fields["risk.risk_per_trade_pct"]["status"] == "enforced"
+    assert fields["risk.risk_per_trade_pct"]["saved"] == 1.0
+    assert fields["risk.risk_per_trade_pct"]["active"] == 1.0
+    assert "built-in 0.5" in fields["risk.risk_per_trade_pct"]["reason"]
+    assert fields["risk.risk_capital_reference"]["status"] == "enforced"
+    assert fields["risk.risk_capital_reference"]["active"] == "balance"
+    assert fields["risk.min_reward_risk"]["status"] == "enforced"
     assert fields["risk.max_aggregate_open_risk_pct"]["status"] == "awaiting_approval"
     assert (
         "2% daily risk limit is a different rule"
         in (fields["risk.max_aggregate_open_risk_pct"]["reason"])
     )
-    # Phase 7 (justified change): max open positions is enforced (fixed 4); saved 5 conflicts
-    assert fields["risk.max_open_positions"]["status"] == "conflict"
-    assert fields["risk.max_open_positions"]["active"] == 4
-    assert fields["risk.daily_risk_limit_pct"] == {
-        "status": "enforced",
-        "saved": None,
-        "active": 2.0,
-        "reason": "enforced by the risk engine; not part of the saved preferences",
-    }
+    # max open positions: the saved 5 replaces the built-in 4
+    assert fields["risk.max_open_positions"]["status"] == "enforced"
+    assert fields["risk.max_open_positions"]["active"] == 5
+    # the daily risk limit was not saved: the built-in 2% applies and is shown as such
+    assert fields["risk.daily_risk_limit_pct"]["status"] == "unconfigured"
+    assert fields["risk.daily_risk_limit_pct"]["active"] == 2.0
     assert fields["trading_profile.direction_timeframe"]["status"] == "saved_not_active"  # H4
     # M15 is analysed since 2026-12-03: the saved setup preference is recorded, not applied
     assert fields["trading_profile.setup_timeframe"]["status"] == "saved_not_active"  # M15
     assert fields["trading_profile.setup_timeframe"]["active"] == "M15"
     assert fields["trading_profile.confirmation_timeframes"]["status"] == "unsupported"
-    assert fields["consecutive_loss.enabled"]["status"] == "awaiting_approval"
+    # 2026-12-10 owner decision: consecutive-loss protection is enforced by the guardrails over
+    # broker-verified outcomes (previously "awaiting approval": no outcome source existed)
+    assert fields["consecutive_loss.enabled"]["status"] == "enforced"
+    assert "broker-verified" in fields["consecutive_loss.enabled"]["reason"]
+    off = tc.field_status(
+        tc.validate({**APPROVED, "consecutive_loss": {**APPROVED["consecutive_loss"],
+                                                      "enabled": False}})
+    )  # fmt: skip
+    assert off["consecutive_loss.enabled"]["status"] == "saved_not_active"
     assert fields["restrictions.max_spread_pips"]["status"] == "unconfigured"
-    # the enforced policy object is untouched by any saved preference
+    # the built-in policy object itself is unchanged; the override is a separate policy
     assert RiskPolicy().max_risk_per_trade == 0.005 and RiskPolicy().max_daily_risk == 0.02
+    policy = tc.effective_policy(tc.validate(APPROVED))
+    assert policy.max_risk_per_trade == 0.01 and policy.risk_capital == "balance"
+    assert policy.max_open_positions == 5 and policy.max_daily_risk == 0.02
 
 
 def test_with_nothing_saved_everything_is_unconfigured_and_the_policy_is_shown() -> None:
@@ -308,11 +315,21 @@ def test_the_next_reset_is_midnight_sast_regardless_of_the_machine_timezone() ->
     assert tc.next_trading_day_reset(utc(2026, 7, 1, 10)) == utc(2026, 7, 1, 22)  # no DST
 
 
-def test_the_rule_is_presented_as_not_yet_active_without_a_verified_source() -> None:
+def test_the_rule_is_enforced_from_broker_verified_outcomes_only() -> None:
+    # 2026-12-10: the guardrails enforce it over MT5 history; the configuration payload never
+    # computes a count itself (manual records are never an outcome source)
     payload = tc.consecutive_loss_payload(tc.validate(APPROVED), utc(2026, 12, 2, 12))
-    assert payload["enforcement"] == "not_yet_active"
-    assert payload["outcomes_verified"] is False and payload["consecutive_losses"] is None
+    assert payload["enforcement"] == "enforced_by_guardrails"
+    assert payload["outcomes_verified"] is True and payload["consecutive_losses"] is None
+    assert "MT5" in payload["outcome_source"] and "never read as no losses" in payload["reason"]
+    assert payload["live_state"] == "/api/workspace/guardrails/today"
     assert payload["next_reset_utc"] == "2026-12-02T22:00:00Z"
+    off = tc.consecutive_loss_payload(
+        tc.validate({**APPROVED, "consecutive_loss": {**APPROVED["consecutive_loss"],
+                                                      "enabled": False}}),
+        utc(2026, 12, 2, 12),
+    )  # fmt: skip
+    assert off["enforcement"] == "off"
 
 
 # ====================================================================== API
@@ -341,7 +358,10 @@ def test_api_reads_saves_and_refuses_invalid_or_stale_configuration(tmp_path) ->
     status, body = _call(api, "/api/configuration", "POST",
                          {"expected_version": None, "config": APPROVED})  # fmt: skip
     assert status == "200 OK" and body["saved"]["version"] == 1
-    assert body["fields"]["risk.risk_per_trade_pct"]["status"] == "conflict"
+    assert body["fields"]["risk.risk_per_trade_pct"]["status"] == "enforced"
+    assert body["active"]["risk_per_trade_pct"] == 1.0  # the saved value now applies
+    assert body["built_in"]["risk_per_trade_pct"] == 0.5
+    assert {o["setting"] for o in body["overrides"]} >= {"max_risk_per_trade", "risk_capital"}
     bad = copy.deepcopy(APPROVED)
     bad["risk"].pop("risk_per_trade_pct")
     status, body = _call(api, "/api/configuration", "POST", {"expected_version": 1, "config": bad})
@@ -351,6 +371,6 @@ def test_api_reads_saves_and_refuses_invalid_or_stale_configuration(tmp_path) ->
     assert status == "409 Conflict" and body["current_version"] == 1
     status, _ = _call(api, "/api/configuration", "POST", {"config": APPROVED}, "text/plain")
     assert status == "415 Unsupported Media Type"
-    # saving preferences never changes what the backend enforces or permits
+    # saving risk preferences never enables execution or autonomy
     assert app.status()["autonomous_execution_active"] is False
     assert app.preferences["operating_mode"] == "manual"

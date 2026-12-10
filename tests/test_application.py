@@ -7,11 +7,11 @@ from dataclasses import replace
 
 import pytest
 
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, ConfigurationError, StorageConfig
-from johanna.persistence import ApplicationStore
-from johanna.services import BackgroundService, ServiceManager
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.backend.services import BackgroundService, ServiceManager
+from johanna.infrastructure.config import AppConfig, ConfigurationError, StorageConfig
+from johanna.persistence.app_store import ApplicationStore
 
 
 def _config(data_dir) -> AppConfig:

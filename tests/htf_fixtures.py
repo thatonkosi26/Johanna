@@ -12,13 +12,16 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime, timedelta
 
-from johanna.adapters.mt5 import ServerClock
-from johanna.analysis.continuity import TIMEFRAME_SECONDS, slot_required
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.features import required_candles
-from johanna.analysis.sessions import EXNESS_T0_PROVISIONAL, closures_overlapping
-from johanna.analysis.strategy_context import build_context
-from johanna.analysis.timeframes import historical_snapshot
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.intelligence.analysis.continuity import TIMEFRAME_SECONDS, slot_required
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.features import required_candles
+from johanna.intelligence.analysis.sessions import EXNESS_T0_PROVISIONAL, closures_overlapping
+from johanna.intelligence.analysis.strategy_context import build_context
+from johanna.intelligence.analysis.timeframes import historical_snapshot
 
 UTC_CLOCK = ServerClock()
 WINDOW = required_candles()  # 661: the base pipeline's own requirement (tests choose it for HTF)

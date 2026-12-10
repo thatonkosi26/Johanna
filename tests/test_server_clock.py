@@ -11,8 +11,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fake_mt5 import FakeMT5
 
-from johanna.adapters.base import MT5AdapterError
-from johanna.adapters.mt5 import MetaTrader5Adapter, MT5TimeBaseError, ServerClock
+from johanna.integrations.adapters.base import MT5AdapterError
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter, MT5TimeBaseError, ServerClock
 
 
 def server_epoch(wall: str) -> int:
@@ -80,7 +80,7 @@ def test_invalid_server_clock_is_rejected() -> None:
 _SUBPROCESS = """
 import json
 from datetime import UTC, datetime
-from johanna.adapters.mt5 import ServerClock
+from johanna.integrations.adapters.mt5 import ServerClock
 epochs = [1794432208.481, 1772920800, 1793570400]
 print(json.dumps([[ServerClock().to_utc(e).isoformat(),
                    ServerClock("America/New_York", 7).to_utc(e).isoformat(),

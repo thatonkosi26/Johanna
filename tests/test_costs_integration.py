@@ -12,15 +12,20 @@ from pathlib import Path
 from cost_fixtures import CONFIG, ENTRY, EXIT, SYMBOL, T0, full_evidence
 from t6_fixtures import trend_bars
 
-import johanna.replay_registry as registry_mod
-import johanna.risk_engine as risk_engine
-from johanna.costs.calculator import calculate
-from johanna.costs.research import cost_aware_view, request_for_replay_trade
-from johanna.replay import CostAssumptions, ExperimentConfig, SimulationAssumptions, run_replay
+import johanna.persistence.replay_registry as registry_mod
+import johanna.risk.risk_engine as risk_engine
+from johanna.research.replay import (
+    CostAssumptions,
+    ExperimentConfig,
+    SimulationAssumptions,
+    run_replay,
+)
+from johanna.risk.costs.calculator import calculate
+from johanna.risk.costs.research import cost_aware_view, request_for_replay_trade
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "johanna"
-COSTS = SRC / "costs"
+COSTS = SRC / "risk" / "costs"
 
 
 def imports(path: Path) -> set[str]:
@@ -37,7 +42,7 @@ def test_nothing_outside_the_package_imports_it() -> None:
     offenders = [
         str(p.relative_to(ROOT))
         for p in [*SRC.rglob("*.py"), *(ROOT / "scripts").glob("*.py")]
-        if COSTS not in p.parents and any(n.startswith("johanna.costs") for n in imports(p))
+        if COSTS not in p.parents and any(n.startswith("johanna.risk.costs") for n in imports(p))
     ]
     assert offenders == []
 
@@ -45,17 +50,17 @@ def test_nothing_outside_the_package_imports_it() -> None:
 def test_package_has_no_database_broker_journal_or_replay_coupling() -> None:
     forbidden = (
         "sqlite3",
-        "johanna.journal_store",
-        "johanna.decision_journal",
-        "johanna.persistence",
-        "johanna.live_market",
-        "johanna.adapters",
+        "johanna.persistence.journal_store",
+        "johanna.persistence.decision_journal",
+        "johanna.persistence.app_store",
+        "johanna.integrations.live_market",
+        "johanna.integrations.adapters",
         "MetaTrader5",
-        "johanna.risk_service",
-        "johanna.application",
-        "johanna.api",
-        "johanna.shadow_evaluation",
-        "johanna.replay.runner",
+        "johanna.backend.risk_service",
+        "johanna.backend.application",
+        "johanna.backend.api",
+        "johanna.intelligence.shadow_evaluation",
+        "johanna.research.replay.runner",
         "urllib",
         "socket",
         "requests",
@@ -105,7 +110,7 @@ def test_gross_replay_results_are_unchanged_by_the_cost_view() -> None:
     assert run_replay(candles, config) == frozen  # and replay output is unchanged
     assert view["gross"] == result["metrics"]["gross"]
     assert view["cost_status"] == "COSTS_NOT_SUPPLIED" and view["net"] is None
-    assert "johanna.costs" not in str(result)
+    assert "johanna.risk.costs" not in str(result)
 
 
 def test_expired_evidence_makes_net_unavailable_for_real_replay_trades() -> None:

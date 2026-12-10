@@ -5,9 +5,12 @@ from typing import Any
 
 import pytest
 
-import johanna.market_data as market_data
-from johanna.adapters.economic_calendar import CachedEconomicCalendar, WeeklySnapshotCache
-from johanna.collectors import (
+import johanna.persistence.market_data as market_data
+from johanna.integrations.adapters.economic_calendar import (
+    CachedEconomicCalendar,
+    WeeklySnapshotCache,
+)
+from johanna.integrations.collectors import (
     CalendarCollector,
     CalendarSettings,
     CollectorConfig,
@@ -16,7 +19,7 @@ from johanna.collectors import (
     MT5Settings,
     run_configured_source,
 )
-from johanna.market_data import ParquetBarStore
+from johanna.persistence.market_data import ParquetBarStore
 
 NOW = datetime(2025, 1, 2, 12, tzinfo=UTC)
 
@@ -268,7 +271,7 @@ def test_dry_run_uses_synthetic_source_without_mt5_or_network(tmp_path: Path) ->
     table = ParquetBarStore(tmp_path / "output" / "mt5").read()
     assert table.num_rows == 2
     assert set(table.column("source").to_pylist()) == {"synthetic_mt5_mock"}
-    from johanna.ticks import TickParquetStore
+    from johanna.integrations.ticks import TickParquetStore
 
     ticks = TickParquetStore(tmp_path / "output" / "mt5_ticks").read()
     assert ticks.num_rows == 1

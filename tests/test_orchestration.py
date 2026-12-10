@@ -22,14 +22,17 @@ from t6_fixtures import FRESH, trend_bars
 from test_strategies import not_q, qualified, suite
 from test_window_validation import snapshot
 
-import johanna.analysis.strategies as strategies_module
-from johanna import market_analysis
-from johanna.analysis import strategy_interface as si
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.strategies import evaluate_strategies
-from johanna.analysis.strategy_contract import STRATEGY_IDS, ContractError
-from johanna.analysis.strategy_records import decision_records
-from johanna.strategy_coordination import coordinate
+import johanna.intelligence.analysis.strategies as strategies_module
+from johanna.intelligence import market_analysis
+from johanna.intelligence.analysis import strategy_interface as si
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.strategies import evaluate_strategies
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS, ContractError
+from johanna.intelligence.analysis.strategy_records import decision_records
+from johanna.intelligence.strategy_coordination import coordinate
 
 PREFIX = {sid: si.REGISTRY[sid].reason_prefixes[0] for sid in STRATEGY_IDS}
 

@@ -16,14 +16,14 @@ from t6_fixtures import FRESH, pipeline, reflect_bars, trend_bars
 from test_analysis_engine import history
 from test_window_validation import candle, snapshot
 
-import johanna.analysis.decision as decision
-from johanna.analysis.decision import (
+import johanna.intelligence.analysis.decision as decision
+from johanna.intelligence.analysis.decision import (
     _evaluate,
     evaluate_market,
     evaluate_market_snapshot,
 )
-from johanna.analysis.engine import analyse_window
-from johanna.analysis.window import validate_window
+from johanna.intelligence.analysis.engine import analyse_window
+from johanna.intelligence.analysis.window import validate_window
 
 BANNED = ("buy", "sell", "entry", "stop_loss", "take_profit", "target", "lot", "position size")
 

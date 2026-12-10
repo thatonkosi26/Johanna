@@ -19,13 +19,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from strategy_fixtures import breakout_spec, context, t6_market
 
-from johanna.analysis import conditions, features, volatility
-from johanna.analysis import market_states as ms
-from johanna.analysis import strategy_breakout as br
-from johanna.analysis import strategy_range as rr
-from johanna.analysis import strategy_sweep as ls
-from johanna.analysis.features import DEFAULT_DECISION_PARAMETERS as P
-from johanna.analysis.strategy_context import MARKET_DIMENSIONS, context_at
+from johanna.intelligence.analysis import conditions, features, volatility
+from johanna.intelligence.analysis import market_states as ms
+from johanna.intelligence.analysis import strategy_breakout as br
+from johanna.intelligence.analysis import strategy_range as rr
+from johanna.intelligence.analysis import strategy_sweep as ls
+from johanna.intelligence.analysis.features import DEFAULT_DECISION_PARAMETERS as P
+from johanna.intelligence.analysis.strategy_context import MARKET_DIMENSIONS, context_at
 
 T = "2026-03-02T10:00:00Z"
 DIMENSIONS = list(ms.MARKET_STATE_VOCABULARIES)
@@ -228,7 +228,7 @@ def test_real_pipeline_states_are_in_their_vocabularies() -> None:
     from t6_fixtures import FRESH, reflect_bars, trend_bars  # noqa: PLC0415
     from test_window_validation import snapshot  # noqa: PLC0415
 
-    from johanna.analysis.decision import evaluate_market_snapshot_with_validation  # noqa: PLC0415
+    from johanna.intelligence.analysis.decision import evaluate_market_snapshot_with_validation  # noqa: PLC0415
 
     for bars in (trend_bars(), reflect_bars(trend_bars()), trend_bars(drift=0.0, amp=0.0004)):
         result = evaluate_market_snapshot_with_validation(snapshot(bars), analysed_at=FRESH)[

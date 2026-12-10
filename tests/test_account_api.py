@@ -10,11 +10,11 @@ import pytest
 from fake_mt5 import READ_ONLY_CALLS, FakeMT5
 from test_account_intelligence import SECRET_LOGIN, SECRET_NAME, cent_symbols
 
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.live_market import LiveMarketService
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
 
 
 def _api(tmp_path, fake=None):

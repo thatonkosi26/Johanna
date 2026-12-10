@@ -25,10 +25,10 @@ from cost_fixtures import (
     swap,
 )
 
-from johanna.costs.calculator import calculate
-from johanna.costs.models import Category, SourceType, SpreadAssumption, Status
-from johanna.costs.reporting import instrument_report, render_markdown
-from johanna.costs.repository import CostEvidenceRepository, RepositoryError
+from johanna.risk.costs.calculator import calculate
+from johanna.risk.costs.models import Category, SourceType, SpreadAssumption, Status
+from johanna.risk.costs.reporting import instrument_report, render_markdown
+from johanna.risk.costs.repository import CostEvidenceRepository, RepositoryError
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -83,7 +83,7 @@ def test_invalid_stored_content_is_rejected_on_load(tmp_path) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
     data["record"]["provenance"]["status"] = "EXPIRED"  # derived status, never storable
     body = {k: v for k, v in data.items() if k != "integrity_sha256"}
-    from johanna.costs.repository import _sha
+    from johanna.risk.costs.repository import _sha
 
     data["integrity_sha256"] = _sha(body)  # resealed by hand
     path.write_text(json.dumps(data), encoding="utf-8")

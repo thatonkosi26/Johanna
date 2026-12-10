@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from johanna.correlation import (
+from johanna.intelligence.correlation import (
     CORRELATION_METHOD_VERSION,
     CorrelationParameters,
     CorrelationService,

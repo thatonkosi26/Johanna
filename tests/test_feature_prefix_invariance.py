@@ -55,22 +55,28 @@ from strategy_fixtures import level as fixture_level
 from strategy_fixtures import t as fixture_t
 
 import johanna
-from johanna.analysis import strategy_range as range_reversal
-from johanna.analysis.closure import classify_closure
-from johanna.analysis.continuity import analyse_continuity
-from johanna.analysis.features import swing_sequence
-from johanna.analysis.indicators import adx_series, atr_series, ema_series, rsi_series, seed_weight
-from johanna.analysis.snapshot import build_snapshot, evaluate_snapshot
-from johanna.analysis.strategy_context import (
+from johanna.integrations.live_market import check_bars
+from johanna.intelligence.analysis import strategy_range as range_reversal
+from johanna.intelligence.analysis.closure import classify_closure
+from johanna.intelligence.analysis.continuity import analyse_continuity
+from johanna.intelligence.analysis.features import swing_sequence
+from johanna.intelligence.analysis.indicators import (
+    adx_series,
+    atr_series,
+    ema_series,
+    rsi_series,
+    seed_weight,
+)
+from johanna.intelligence.analysis.snapshot import build_snapshot, evaluate_snapshot
+from johanna.intelligence.analysis.strategy_context import (
     atr_at,
     build_context,
     closed_by,
     last_swing_at,
     levels_at,
 )
-from johanna.analysis.structure import find_swings, support_resistance
-from johanna.analysis.volatility import volatility_regime
-from johanna.live_market import check_bars
+from johanna.intelligence.analysis.structure import find_swings, support_resistance
+from johanna.intelligence.analysis.volatility import volatility_regime
 
 SRC = Path(johanna.__file__).parent
 POST_T2 = [f for f in AUDIT_FEATURE_IDS if f not in ("T1a", "T1b", "T2")]
@@ -566,10 +572,12 @@ def test_lp3_real_pipeline_levels_can_hold_pivots_confirmed_after_the_reaction()
 
     assert holds(ctx.levels[side])  # decision-time levels include the later pivot
     assert not holds(levels_at(ctx, side, reaction_close))  # event-time levels do not
-    range_src = (SRC / "analysis" / "strategy_range.py").read_text(encoding="utf-8")
+    range_src = (SRC / "intelligence" / "analysis" / "strategy_range.py").read_text(
+        encoding="utf-8"
+    )
     assert "levels_at(ctx, side, reaction_close)" in range_src
     for module in ("strategy_breakout.py", "strategy_sweep.py"):
-        text = (SRC / "analysis" / module).read_text(encoding="utf-8")
+        text = (SRC / "intelligence" / "analysis" / module).read_text(encoding="utf-8")
         assert "levels_at" in text or "known_levels" in text, module
 
 

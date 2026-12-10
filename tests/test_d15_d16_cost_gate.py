@@ -31,13 +31,13 @@ from test_p7_risk_intelligence import position, reasons
 from test_risk_corrections import terms
 from test_strategy_integration import br_level, record
 
-from johanna import journal_store as js
-from johanna import risk_engine
-from johanna.cost_evidence import ACCOUNT_TYPE, CostComponent, CostTerms, HoldingAssumption
-from johanna.cost_gate import ProductionCostGate, evidence_class, static_view
-from johanna.cost_policy import CostPolicyRegistry, confirmation_value
-from johanna.costs.admission import SYNTHETIC_PREFIX, admit, records_from_capture
-from johanna.costs.models import (
+from johanna.persistence import journal_store as js
+from johanna.risk import risk_engine
+from johanna.risk.cost_evidence import ACCOUNT_TYPE, CostComponent, CostTerms, HoldingAssumption
+from johanna.risk.cost_gate import ProductionCostGate, evidence_class, static_view
+from johanna.risk.cost_policy import CostPolicyRegistry, confirmation_value
+from johanna.risk.costs.admission import SYNTHETIC_PREFIX, admit, records_from_capture
+from johanna.risk.costs.models import (
     Category,
     CommissionConvention,
     CommissionTerms,
@@ -54,7 +54,7 @@ from johanna.costs.models import (
     SwapMode,
     SwapTerms,
 )
-from johanna.risk_engine import APPROVED, REJECTED, UNVERIFIED, apply_allocation
+from johanna.risk.risk_engine import APPROVED, REJECTED, UNVERIFIED, apply_allocation
 from scripts import collect_mt5_cost_evidence as collector
 
 T = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
@@ -578,7 +578,7 @@ def test_the_default_production_gate_never_approves_synthetic_evidence(sid, tmp_
 # ====================================================================== application wiring
 def test_the_application_risk_service_reads_the_gate_and_production_stays_empty() -> None:
     assert risk_engine.COST_TERMS.configured is False  # no value hard-coded anywhere
-    from johanna.risk_service import RiskService
+    from johanna.backend.risk_service import RiskService
 
     service = RiskService(None, SimpleNamespace(), SimpleNamespace(), costs=PRODUCTION_COSTS)
     assert service.cost_gate is None and service.cost_snapshot()[1]["evidence_class"] == "none"
@@ -632,7 +632,7 @@ def test_review_an_m15_holding_cannot_be_stored_in_the_v6_registry(tmp_path) -> 
 
 
 def test_review_usc_evidence_cannot_apply_to_a_usd_account_and_conversion_is_explicit() -> None:
-    from johanna.cost_evidence import (
+    from johanna.risk.cost_evidence import (
         assess_component,
         broker_terms_fingerprint,
         commission_round_trip_usc,

@@ -15,10 +15,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from test_window_validation import candle, snapshot
 
-from johanna.analysis.engine import DEFAULT_PARAMETERS, analyse_window
-from johanna.analysis.indicators import ema_series, updates_to_converge
-from johanna.analysis.sessions import EXNESS_T0_PROVISIONAL
-from johanna.analysis.window import session_candle_check, validate_window
+from johanna.intelligence.analysis.engine import DEFAULT_PARAMETERS, analyse_window
+from johanna.intelligence.analysis.indicators import ema_series, updates_to_converge
+from johanna.intelligence.analysis.sessions import EXNESS_T0_PROVISIONAL
+from johanna.intelligence.analysis.window import session_candle_check, validate_window
 
 
 def history(

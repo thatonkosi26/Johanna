@@ -18,12 +18,12 @@ from risk_fixtures import StubAnalysis, make_fake, stack
 from test_decision_journal import _app, _call
 from test_journal_store import raw, started
 
-from johanna import journal_store as js
-from johanna.api import BackendAPI
-from johanna.broker_monitoring import BrokerMonitoringService
-from johanna.live_market import BACKGROUND_DEFERRED, MarketUnavailable
-from johanna.reconciliation import reconcile
-from johanna.trade_logbook import TradeLogbook
+from johanna.backend.api import BackendAPI
+from johanna.execution.broker_monitoring import BrokerMonitoringService
+from johanna.execution.reconciliation import reconcile
+from johanna.execution.trade_logbook import TradeLogbook
+from johanna.integrations.live_market import BACKGROUND_DEFERRED, MarketUnavailable
+from johanna.persistence import journal_store as js
 
 NOW = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
 STAGED = js.MIGRATIONS  # Phase 2: v5 is registered
@@ -282,7 +282,7 @@ def test_dashboard_priority_defers_the_background_read(tmp_path) -> None:
     queued -- and is admitted once the quiet window has passed."""
     import time  # noqa: PLC0415
 
-    from johanna.live_market import BACKGROUND_QUIET_SECONDS  # noqa: PLC0415
+    from johanna.integrations.live_market import BACKGROUND_QUIET_SECONDS  # noqa: PLC0415
 
     fake = make_fake()
     _broker(fake)

@@ -14,12 +14,15 @@ import pytest
 from risk_fixtures import BUY_LEVEL, NO_TARGET, PRODUCTION_COSTS, envelope, propose
 from test_journal_store import Acl, raw, started
 
-from johanna.adapters.mt5 import ServerClock
-from johanna.analysis.decision import DECISION_VERSION
-from johanna.decision_journal import DecisionJournal
-from johanna.live_market import _BACKGROUND, MarketUnavailable, _deferred, in_background
-from johanna.risk_engine import RISK_ENGINE_VERSION
-from johanna.shadow_evaluation import (
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.integrations.live_market import (
+    _BACKGROUND,
+    MarketUnavailable,
+    _deferred,
+    in_background,
+)
+from johanna.intelligence.analysis.decision import DECISION_VERSION
+from johanna.intelligence.shadow_evaluation import (
     BANNER,
     PAIRS,
     TIMEFRAMES,
@@ -28,6 +31,8 @@ from johanna.shadow_evaluation import (
     market_closed,
     window_close_at_or_before,
 )
+from johanna.persistence.decision_journal import DecisionJournal
+from johanna.risk.risk_engine import RISK_ENGINE_VERSION
 
 # Wednesday 2026-11-18 00:00 UTC closes an H1, an H4 and a D1 candle at once.
 MIDNIGHT = datetime(2026, 11, 18, 0, 0, tzinfo=UTC)
@@ -123,6 +128,7 @@ def setup(tmp_path, now=MIDNIGHT - timedelta(minutes=5), *, enable=True, **kwarg
         ServerClock(),
         clock=clock,
         **kwargs,
+        activation_authorised=True,
     )
     if enable:
         service.set_enabled(True)
@@ -152,7 +158,13 @@ def test_enabled_state_persists_and_is_audited(tmp_path) -> None:
     service, clock, _, _ = setup(tmp_path, enable=False)
     service.set_enabled(True)
     again = ShadowEvaluationService(
-        service.store, service.decisions, Analysis(), Risk(), ServerClock(), clock=clock
+        service.store,
+        service.decisions,
+        Analysis(),
+        Risk(),
+        ServerClock(),
+        clock=clock,
+        activation_authorised=True,
     )
     assert again.enabled() is True
     again.set_enabled(False)
@@ -315,6 +327,36 @@ def test_a_window_is_evaluated_once(tmp_path) -> None:
     assert DECISION_VERSION == 2
 
 
+def test_a_risk_version_change_never_re_creates_recorded_windows(tmp_path, monkeypatch) -> None:
+    """F6 (RISK_ENGINE_VERSION 8 -> 9): the dedup key changes with the version, but scheduling
+    resumes after the last recorded window close per symbol and timeframe, so a candle already
+    recorded under the previous version is neither re-created nor re-evaluated; only later
+    windows carry the new version, and earlier rows keep theirs."""
+    import johanna.intelligence.shadow_evaluation as shadow  # noqa: PLC0415
+
+    service, clock, analysis, _ = setup(tmp_path)
+    clock.now = MIDNIGHT + timedelta(seconds=30)
+    service.run_once()
+    assert len(cycles(service)) == 9
+    calls = len(analysis.calls)
+    monkeypatch.setattr(shadow, "RISK_ENGINE_VERSION", RISK_ENGINE_VERSION + 1)
+    service.run_once()
+    clock.advance(minutes=5)
+    service.run_once()
+    assert len(cycles(service)) == 9 and len(analysis.calls) == calls  # nothing re-created
+    clock.now = MIDNIGHT + timedelta(hours=1, seconds=30)
+    service.run_once()
+    with closing(raw(tmp_path)) as conn:
+        rows = conn.execute(
+            "SELECT window_close_utc, risk_version, dedup_key FROM evaluation_cycle"
+        ).fetchall()
+    old = [r for r in rows if r[1] == RISK_ENGINE_VERSION]
+    new = [r for r in rows if r[1] == RISK_ENGINE_VERSION + 1]
+    assert len(old) == 9  # history keeps its version
+    assert len(new) == 3 and all(r[2].endswith(f"|r{RISK_ENGINE_VERSION + 1}") for r in new)
+    assert {r[0] for r in new}.isdisjoint({r[0] for r in old})  # no candle evaluated twice
+
+
 def test_concurrent_passes_never_process_the_same_window(tmp_path) -> None:
     service, clock, analysis, _ = setup(tmp_path)
     clock.now = MIDNIGHT + timedelta(seconds=30)
@@ -350,7 +392,13 @@ def test_restart_records_missed_windows_and_never_replays_them(tmp_path) -> None
     calls = len(analysis.calls)
     clock.now = MIDNIGHT + timedelta(hours=5, minutes=2)  # backend down for four hours
     revived = ShadowEvaluationService(
-        service.store, service.decisions, analysis, Risk(), ServerClock(), clock=clock
+        service.store,
+        service.decisions,
+        analysis,
+        Risk(),
+        ServerClock(),
+        clock=clock,
+        activation_authorised=True,
     )
     revived.start()
     revived.stop()  # the pass is driven below
@@ -378,7 +426,13 @@ def test_interrupted_running_cycle_is_adopted_inside_its_window(tmp_path) -> Non
     analysis.closure = "tick_observed"
     clock.advance(seconds=40)
     revived = ShadowEvaluationService(
-        service.store, service.decisions, analysis, Risk(), ServerClock(), clock=clock
+        service.store,
+        service.decisions,
+        analysis,
+        Risk(),
+        ServerClock(),
+        clock=clock,
+        activation_authorised=True,
     )
     revived._recover_interrupted(clock.now)
     assert {c["status"] for c in cycles(revived)} == {"PENDING"}
@@ -398,7 +452,13 @@ def test_interrupted_cycle_past_its_deadline_fails_visibly(tmp_path) -> None:
         )
     clock.now = MIDNIGHT + timedelta(hours=1, minutes=30)
     revived = ShadowEvaluationService(
-        service.store, service.decisions, analysis, Risk(), ServerClock(), clock=clock
+        service.store,
+        service.decisions,
+        analysis,
+        Risk(),
+        ServerClock(),
+        clock=clock,
+        activation_authorised=True,
     )
     revived._recover_interrupted(clock.now)
     rows = {c["symbol"]: (c["status"], c["reason_code"]) for c in cycles(revived)}
@@ -425,7 +485,13 @@ def test_never_enabled_journal_after_restart_stays_disabled(tmp_path) -> None:
     service.start()
     service.stop()
     again = ShadowEvaluationService(
-        service.store, service.decisions, analysis, Risk(), ServerClock(), clock=clock
+        service.store,
+        service.decisions,
+        analysis,
+        Risk(),
+        ServerClock(),
+        clock=clock,
+        activation_authorised=True,
     )
     again.start()
     assert again.status()["state"] == "disabled" and again.enabled() is False
@@ -638,7 +704,9 @@ def test_cycle_and_gate_records_are_protected(tmp_path) -> None:
 
 def test_refused_journal_blocks_the_scheduler(tmp_path) -> None:
     store = started(tmp_path, acl=Acl(fail=True))
-    service = ShadowEvaluationService(store, None, Analysis(), Risk(), ServerClock())
+    service = ShadowEvaluationService(
+        store, None, Analysis(), Risk(), ServerClock(), activation_authorised=True
+    )
     service.start()
     assert service.status()["state"] == "blocked"
     with pytest.raises(Exception):

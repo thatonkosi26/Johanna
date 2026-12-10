@@ -3,6 +3,12 @@
 **As of:** 2026-11-21 (updated after the EURUSDc c2 correction and replay safeguards; earlier rows from 2026-11-20 unless marked; row 13 updated 2026-11-27 for roadmap Phase 1; rows 10 and 31 updated 2026-12-02 for L-P3 and range_reversal@v3; row 31 updated 2026-12-03 for the L-P3 review outcome; rows 32-36 2026-12-03 for M15 and Phase 2 Day 8, rows 33, 34 and 36 updated 2026-12-03 for the approved Phase 2 finalisation; row 37 2026-12-03 for Phase 3 Day 1; rows 11, 37 and 38 2026-12-04 for the Phase 3 closure cycle; row 38 updated 2026-12-04 for the gate5–gate8 integrity corrections, and again 2026-12-04 for Gate9, the market-analysis binding, and its full regression) · **Maintained with:** `docs/JOHANNA_CURRENT_STATUS.md`
 **Companion reports:** `docs/JOHANNA_TODAY_WORK_REPORT.md`, `docs/JOHANNA_DEPLOYMENT_AND_VALIDATION_REPORT.md`
 
+> **Superseded for current status (2026-12-08).** The reconciled ledger is `docs/JOHANNA_LEDGER_RECONCILIATION_2026-12-08.md`. This register is kept unchanged as the historical record. In particular:
+> - row 38 is superseded: Phase 3 was accepted by the user on 2026-12-04 (DD-34);
+> - G9R-I1 is closed in source (not yet accepted or deployed);
+> - D16 is accepted as a pathway;
+> - D15 remains pending.
+
 ## State vocabulary
 
 | State | Meaning |

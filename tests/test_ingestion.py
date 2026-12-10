@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from johanna.ingestion import HISTDATA_TIMEZONE, ingest_historical_file
-from johanna.market_data import ParquetBarStore
+from johanna.integrations.ingestion import HISTDATA_TIMEZONE, ingest_historical_file
+from johanna.persistence.market_data import ParquetBarStore
 
 FIXTURES = Path(__file__).parent / "fixtures"
 INGESTED_AT = datetime(2025, 2, 1, tzinfo=UTC)

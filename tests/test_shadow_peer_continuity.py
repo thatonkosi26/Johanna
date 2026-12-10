@@ -41,11 +41,11 @@ from test_shadow_history_sync import (
     scheduler,
 )
 
-from johanna import market_analysis
-from johanna import shadow_evaluation as se
-from johanna.live_market import BACKGROUND_DEFERRED, MarketUnavailable
-from johanna.market_analysis import MarketAnalysisService
-from johanna.shadow_evaluation import DATA_RETRY
+from johanna.integrations.live_market import BACKGROUND_DEFERRED, MarketUnavailable
+from johanna.intelligence import market_analysis
+from johanna.intelligence import shadow_evaluation as se
+from johanna.intelligence.market_analysis import MarketAnalysisService
+from johanna.intelligence.shadow_evaluation import DATA_RETRY
 
 DEADLINE = CLOSE + se.DEADLINES["H1"]
 FINAL = DEADLINE - timedelta(seconds=12)  # no 15 s data retry fits; a 5 s contention retry does
@@ -466,4 +466,6 @@ def test_the_refined_envelope_has_the_existing_shape_and_no_htf_requirement() ->
     assert "M15" not in se.TIMEFRAMES  # the shadow scope is unchanged (H1/H4/D1)
     tree = ast.parse(Path(se.__file__).read_text(encoding="utf-8"))
     imported = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    assert "johanna.analysis.timeframes" not in imported  # no HTF in the shadow scheduler
+    assert (
+        "johanna.intelligence.analysis.timeframes" not in imported
+    )  # no HTF in the shadow scheduler

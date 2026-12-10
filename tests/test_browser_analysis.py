@@ -166,9 +166,15 @@ def _no_bad_tokens(text: str) -> None:
 
 
 def _ready(page, url, hash_="charts"):
-    _load(page, url, hash_)
+    # Live MT5 data and bars are confirmed on the MT5 chart, which is on Markets > Chart only
+    # (owner decision 2026-12-10: one chart on the administrator side). Market Operations is then
+    # opened in the same session, so its compact panel sees the same live data.
+    _load(page, url, "charts" if hash_ == "market-ops" else hash_)
     page.wait_for("document.querySelector('#chart-status')?.textContent.includes('LIVE')")
     page.wait_for("state.bars?.bars?.length > 0")
+    if hash_ == "market-ops":
+        page.evaluate("location.hash = '#market-ops'; 1")
+        page.wait_for("document.querySelector('#analysis-compact-body') !== null", timeout=10)
 
 
 def _show(page, stub, envelope, expected_state, selector="#analysis-full-body"):
@@ -192,7 +198,7 @@ def served(tmp_path):
 # ---------------------------------------------------------------- A. rendering
 def test_trade_candidate_is_current_and_clearly_not_an_instruction(page, served) -> None:
     url, _, stub = served
-    _ready(page, url, "overview")
+    _ready(page, url, "market-ops")  # compact panel: Market Operations (2026-12-09)
     _show(
         page, stub, aligned(ENVELOPES["R7"], _closed_t(page)), "current", "#analysis-compact-body"
     )
@@ -281,7 +287,7 @@ def test_r4_no_trade_shows_rule_and_the_t6_reason(page, served) -> None:
 
 def test_insufficient_history_is_unavailable_with_the_actual_t4_detail(page, served) -> None:
     url, _, stub = served
-    _ready(page, url, "overview")
+    _ready(page, url, "market-ops")  # compact panel: Market Operations (2026-12-09)
     _show(
         page,
         stub,
@@ -539,7 +545,7 @@ def test_no_analysis_polling_on_pages_without_the_panel(page, served) -> None:
     assert stub.since(left_at) == 0
     assert page.evaluate("livePollingState().analysis.scheduled") is False
     back = time.monotonic()
-    page.click('#primary-nav [data-page="overview"]')
+    page.click('#primary-nav [data-page="market-ops"]')
     deadline = time.monotonic() + 3
     while stub.since(back) == 0:
         assert time.monotonic() < deadline, "no analysis after returning to the panel"

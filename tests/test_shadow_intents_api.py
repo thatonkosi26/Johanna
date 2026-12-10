@@ -15,8 +15,8 @@ from test_decision_journal import _app, _call
 from test_journal_store import raw
 from test_shadow_api import _method
 
-from johanna.api import BackendAPI
-from johanna.shadow_evaluation import iso_z
+from johanna.backend.api import BackendAPI
+from johanna.intelligence.shadow_evaluation import iso_z
 
 WEDNESDAY = datetime(2026, 11, 18, 13, 0, tzinfo=UTC)
 ENV = envelope(level=BUY_LEVEL)

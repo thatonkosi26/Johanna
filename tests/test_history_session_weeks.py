@@ -15,8 +15,8 @@ import pytest
 from test_history_conversion import build
 from test_history_exports import trading_opens
 
-from johanna.history_conversion import ConversionBlocked, convert
-from johanna.history_exports import _weekly_evidence, weekly_boundaries
+from johanna.research.history_conversion import ConversionBlocked, convert
+from johanna.research.history_exports import _weekly_evidence, weekly_boundaries
 
 H = timedelta(hours=1)
 

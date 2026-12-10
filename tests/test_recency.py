@@ -22,18 +22,18 @@ from test_browser_smoke import _serve
 from test_market_analysis import RETRIEVED, FakeLive, FixedClock, service
 from test_window_validation import BASE, candle, iso, snapshot
 
-from johanna.analysis.closure import FORMING, classify_closure
-from johanna.analysis.continuity import TIMEFRAME_SECONDS, slot_required
-from johanna.analysis.recency import (
+from johanna.intelligence.analysis.closure import FORMING, classify_closure
+from johanna.intelligence.analysis.continuity import TIMEFRAME_SECONDS, slot_required
+from johanna.intelligence.analysis.recency import (
     NOT_APPLICABLE,
     NOT_TRIGGERED,
     PASS_STATUS,
     RuleResult,
     aggregate,
 )
-from johanna.analysis.sessions import closures_overlapping
-from johanna.analysis.window import ACCEPTED, PROVISIONAL, REJECTED, validate_window
-from johanna.market_analysis import _window_validation
+from johanna.intelligence.analysis.sessions import closures_overlapping
+from johanna.intelligence.analysis.window import ACCEPTED, PROVISIONAL, REJECTED, validate_window
+from johanna.intelligence.market_analysis import _window_validation
 
 H1, H4, D1 = (timedelta(seconds=TIMEFRAME_SECONDS[tf]) for tf in ("H1", "H4", "D1"))
 STEPS = {"H1": H1, "H4": H4, "D1": D1}

@@ -254,6 +254,8 @@ Principles:
 
 ## F. Revised development roadmap
 
+> **SUPERSEDED 2026-12-09.** This 2026-11-11 roadmap is a historical record. The authoritative roadmap is [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md).
+
 Changes from the proposed order, with the reasons:
 - **Backtesting moves up**, right after strategies. Showing signals with no measured edge would
   invite trading on untested rules.

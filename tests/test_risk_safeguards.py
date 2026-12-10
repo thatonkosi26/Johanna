@@ -21,8 +21,8 @@ from risk_fixtures import (
 from test_risk_api import _api, _call
 from test_risk_corrections import deal, fixed_rollovers, run, terms
 
-from johanna import risk_engine
-from johanna.risk_engine import APPROVED, REJECTED, UNVERIFIED
+from johanna.risk import risk_engine
+from johanna.risk.risk_engine import APPROVED, REJECTED, UNVERIFIED
 
 
 def rich(equity: float = 100_000.0, at=None):
@@ -77,7 +77,7 @@ def test_missing_slippage_is_never_zero() -> None:
     [{"source_reference": ""}, {"value": -1.0}, {"value": float("inf")}],
 )
 def test_slippage_bounds_are_validated(change) -> None:
-    from johanna.cost_evidence import CostComponent  # noqa: PLC0415
+    from johanna.risk.cost_evidence import CostComponent  # noqa: PLC0415
 
     slippage = terms().components[1]
     with pytest.raises(ValueError):

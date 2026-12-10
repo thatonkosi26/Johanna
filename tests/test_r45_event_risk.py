@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from r45_fixtures import event, snapshot
 
-from johanna.event_risk import (
+from johanna.intelligence.event_risk import (
     ALL_CURRENCIES_LABEL,
     CALENDAR_COVERAGE_INCOMPLETE,
     CALENDAR_EVENT_WINDOW,

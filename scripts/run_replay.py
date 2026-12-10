@@ -36,17 +36,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from johanna.replay import (
-    FROZEN_PROTOCOL,
-    CostAssumptions,
-    ExperimentConfig,
-    ProtectedPeriodError,
-    SimulationAssumptions,
-    run_replay,
-)
-from johanna.replay.config import DEFAULT_INSTRUMENTS
-from johanna.replay.identity import experiment_id
-from johanna.replay_registry import (
+from johanna.persistence.replay_registry import (
     RegistrationError,
     canonical_registry,
     claim_run,
@@ -57,6 +47,16 @@ from johanna.replay_registry import (
     record_result,
     register,
 )
+from johanna.research.replay import (
+    FROZEN_PROTOCOL,
+    CostAssumptions,
+    ExperimentConfig,
+    ProtectedPeriodError,
+    SimulationAssumptions,
+    run_replay,
+)
+from johanna.research.replay.config import DEFAULT_INSTRUMENTS
+from johanna.research.replay.identity import experiment_id
 
 
 def protected(path: Path) -> bool:

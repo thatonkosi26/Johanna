@@ -26,9 +26,9 @@ from t6_fixtures import trend_bars
 from test_market_analysis import RETRIEVED, FakeLive, FixedClock, service
 from test_window_validation import snapshot
 
-from johanna import strategy_diagnostics as sd
-from johanna.analysis.decision import evaluate_market_snapshot_with_validation
-from johanna.risk_engine import RISK_POLICY
+from johanna.intelligence import strategy_diagnostics as sd
+from johanna.intelligence.analysis.decision import evaluate_market_snapshot_with_validation
+from johanna.risk.risk_engine import RISK_POLICY
 
 BUFFER = RISK_POLICY.stop_buffer_atr
 MINIMUM = RISK_POLICY.min_reward_risk
@@ -310,7 +310,7 @@ def test_module_is_pure_and_reads_only_the_phase4_policy_constants() -> None:
         "collections.abc",
         "datetime",
         "typing",
-        "johanna.risk_engine",  # RISK_POLICY only (stop buffer, 1:2 minimum), read-only
+        "johanna.risk.risk_engine",  # RISK_POLICY only (stop buffer, 1:2 minimum), read-only
     }
     for forbidden in ("order_send", "snapshot(", "record_", "capture_", "journal", "write("):
         assert forbidden not in source

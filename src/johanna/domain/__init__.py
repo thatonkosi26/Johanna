@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import NoReturn
 
-from johanna.services import ManagedService
+from johanna.backend.services import ManagedService
 
 
 class ServiceNotImplementedError(NotImplementedError):

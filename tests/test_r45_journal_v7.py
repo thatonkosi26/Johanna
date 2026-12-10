@@ -15,8 +15,8 @@ from r45_fixtures import AT as R45_AT
 from r45_fixtures import M15, StubCalendar, build, buy, event, snapshot
 from test_journal_store import raw, started
 
-from johanna import journal_store as js
-from johanna.decision_cycle import DecisionCycleJournal
+from johanna.intelligence.decision_cycle import DecisionCycleJournal
+from johanna.persistence import journal_store as js
 
 PAIR = "EURUSD"
 

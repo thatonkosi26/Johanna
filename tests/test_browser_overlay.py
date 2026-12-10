@@ -250,7 +250,7 @@ def _x_of(page, t: str) -> float:
 # ================================================================ toggle and clean chart
 def test_overlay_is_off_by_default_and_charts_page_only(page, served) -> None:
     url, _, _ = served
-    _ready(page, url, "overview")
+    _ready(page, url, "market-ops")  # the former Overview chart (2026-12-09)
     assert page.evaluate("document.querySelector('[data-overlay-mode]')") is None
     assert page.evaluate("document.querySelector('#analysis-overlay')") is None
     _ready(page, url)

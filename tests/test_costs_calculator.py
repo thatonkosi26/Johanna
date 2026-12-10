@@ -24,7 +24,7 @@ from cost_fixtures import (
     swap,
 )
 
-from johanna.costs.calculator import (
+from johanna.risk.costs.calculator import (
     COMPONENTS,
     Completeness,
     CostConfig,
@@ -32,7 +32,7 @@ from johanna.costs.calculator import (
     ExitLeg,
     calculate,
 )
-from johanna.costs.models import (
+from johanna.risk.costs.models import (
     Category,
     CommissionConvention,
     CommissionTerms,
@@ -42,7 +42,7 @@ from johanna.costs.models import (
     Status,
     SwapCharge,
 )
-from johanna.costs.validation import SelectionState, assess, select
+from johanna.risk.costs.validation import SelectionState, assess, select
 
 D = Decimal
 

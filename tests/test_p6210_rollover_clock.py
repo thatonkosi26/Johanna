@@ -19,8 +19,8 @@ from risk_fixtures import INTRADAY_HOURS, evidence_time
 from test_risk_corrections import run, terms
 from test_risk_safeguards import rich
 
-from johanna.cost_evidence import holding_window, rollover_charges
-from johanna.risk_engine import APPROVED, REJECTED
+from johanna.risk.cost_evidence import holding_window, rollover_charges
+from johanna.risk.risk_engine import APPROVED, REJECTED
 
 WEDNESDAY = 2  # the fake broker's triple-swap day
 

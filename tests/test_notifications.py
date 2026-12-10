@@ -15,9 +15,8 @@ import pytest
 from test_decision_journal import _app, _call
 from test_journal_store import raw, started
 
-from johanna import journal_store as js
-from johanna.api import BackendAPI
-from johanna.notifications import (
+from johanna.backend.api import BackendAPI
+from johanna.infrastructure.notifications import (
     MAX_ATTEMPTS,
     DashboardInboxAdapter,
     InMemoryAdapter,
@@ -25,6 +24,7 @@ from johanna.notifications import (
     NotificationError,
     compose,
 )
+from johanna.persistence import journal_store as js
 
 # P6.2b.4: claim-based delivery (M-6) needs the staged v6 tables; creation works on v5.
 STAGED = js.MIGRATIONS  # v6 registered in P6.2b.5
@@ -219,7 +219,7 @@ def test_only_local_adapters_and_no_network_code() -> None:
 
     with pytest.raises(ValueError):
         NotificationCenter(None, (Whatsapp(),))
-    tree = ast.parse((SRC / "notifications.py").read_text(encoding="utf-8"))
+    tree = ast.parse((SRC / "infrastructure" / "notifications.py").read_text(encoding="utf-8"))
     imported = {
         (n.module or "") if isinstance(n, ast.ImportFrom) else a.name
         for n in ast.walk(tree)

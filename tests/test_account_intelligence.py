@@ -14,10 +14,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fake_mt5 import READ_ONLY_CALLS, FakeMT5
 
-from johanna import account_intelligence as ai
-from johanna.account_intelligence import AccountIntelligenceService
-from johanna.adapters.mt5 import ACCOUNT_FIELDS, MetaTrader5Adapter
-from johanna.live_market import LiveMarketService
+from johanna.integrations.adapters.mt5 import ACCOUNT_FIELDS, MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
+from johanna.risk import account_intelligence as ai
+from johanna.risk.account_intelligence import AccountIntelligenceService
 
 SECRET_LOGIN = 12345678
 SECRET_NAME = "Private Person"
@@ -442,6 +442,6 @@ def test_concurrent_requests_share_one_read() -> None:
 
 def test_validation_has_no_market_analysis_dependency() -> None:
     source = open(ai.__file__, encoding="utf-8").read()
-    assert "johanna.analysis" not in source and "market_analysis" not in source
+    assert "johanna.intelligence.analysis" not in source and "market_analysis" not in source
     for forbidden in ("order_send", "order_check", "positions_get", "order_calc"):
         assert forbidden not in source

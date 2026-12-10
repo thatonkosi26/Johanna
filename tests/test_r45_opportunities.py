@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from johanna.opportunities import (
+from johanna.intelligence.opportunities import (
     ACTIONABLE,
     APPROVED_RESEARCH_ONLY,
     CANDIDATE_ONLY,
@@ -36,7 +36,7 @@ from johanna.opportunities import (
     re_consistency,
     validate_members,
 )
-from johanna.risk_engine import APPROVED, MANDATORY_AREAS, REJECTED, UNVERIFIED
+from johanna.risk.risk_engine import APPROVED, MANDATORY_AREAS, REJECTED, UNVERIFIED
 
 NOW = datetime(2026, 11, 18, 12, 0, 30, tzinfo=UTC)
 AS_OF = "2026-11-18T12:00:00Z"

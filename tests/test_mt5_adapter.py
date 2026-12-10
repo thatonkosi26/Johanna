@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from johanna.adapters.base import MT5AdapterError
-from johanna.adapters.mt5 import MetaTrader5Adapter, metadata_path
-from johanna.mt5_smoke import run_smoke
+from johanna.integrations.adapters.base import MT5AdapterError
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter, metadata_path
+from johanna.integrations.mt5_smoke import run_smoke
 
 Tick = namedtuple("Tick", "bid ask last volume time time_msc flags volume_real")
 Rate = namedtuple("Rate", "time open high low close tick_volume spread real_volume")
@@ -190,7 +190,7 @@ def test_initialization_failure_is_helpful_and_does_not_expose_error_text() -> N
 
 
 def test_missing_mt5_package_has_install_guidance(monkeypatch: pytest.MonkeyPatch) -> None:
-    import johanna.adapters.mt5 as adapter_module
+    import johanna.integrations.adapters.mt5 as adapter_module
 
     def missing_module(name: str) -> Any:
         raise ImportError(name)

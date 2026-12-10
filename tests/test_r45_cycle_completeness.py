@@ -11,8 +11,8 @@ from __future__ import annotations
 import pytest
 from r45_fixtures import AT, M15, buy, run, sell
 
-from johanna.final_decision import NO_TRADE, REVIEW_MANUAL, WAIT, resolve
-from johanna.opportunities import ACTIONABLE, decision_completeness
+from johanna.intelligence.final_decision import NO_TRADE, REVIEW_MANUAL, WAIT, resolve
+from johanna.intelligence.opportunities import ACTIONABLE, decision_completeness
 
 RESEARCH = ("H1", "H4", "D1")
 PAIR = "EURUSD"

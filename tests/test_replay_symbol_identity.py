@@ -10,10 +10,10 @@ from pathlib import Path
 import pytest
 from replay_fixtures import ENTRY, bars_with
 
-from johanna.replay import FROZEN_PROTOCOL, ExperimentConfig
-from johanna.replay.config import DEFAULT_INSTRUMENTS
-from johanna.replay.identity import IdentityError, check_symbol_identity
-from johanna.replay_registry import RegistrationError, identity_for
+from johanna.persistence.replay_registry import RegistrationError, identity_for
+from johanna.research.replay import FROZEN_PROTOCOL, ExperimentConfig
+from johanna.research.replay.config import DEFAULT_INSTRUMENTS
+from johanna.research.replay.identity import IdentityError, check_symbol_identity
 
 DEV = FROZEN_PROTOCOL.development
 TIMESTAMPS = {"convention_status": "established", "source_timezone": "UTC"}

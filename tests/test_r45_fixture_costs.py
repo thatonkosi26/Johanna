@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 import pytest
 from r45_fixtures import AT, costs
 
-from johanna.cost_evidence import TIMEFRAMES, CostTerms, HoldingAssumption
+from johanna.risk.cost_evidence import TIMEFRAMES, CostTerms, HoldingAssumption
 
 
 def _holding(timeframe: str, **kw) -> HoldingAssumption:
@@ -57,7 +57,7 @@ def test_a_supported_holding_assumption_is_accepted() -> None:
 
 def test_m15_is_a_supported_holding_timeframe_without_a_proposed_value() -> None:
     # Phase 7: M15 validates like any supported timeframe, but nothing proposes a value for it
-    from johanna.cost_evidence import HOLDING_PROPOSALS  # noqa: PLC0415
+    from johanna.risk.cost_evidence import HOLDING_PROPOSALS  # noqa: PLC0415
 
     assert _holding("M15").timeframe == "M15" and "M15" in TIMEFRAMES
     assert "M15" not in HOLDING_PROPOSALS

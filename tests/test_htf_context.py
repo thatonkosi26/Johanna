@@ -14,12 +14,12 @@ import pytest
 from htf_fixtures import UTC_CLOCK, WINDOW, bars, base_context, iso, snapshot_at, utc
 from strategy_fixtures import RESISTANCE, breakout_spec, context
 
-import johanna.analysis.strategy_interface as si
-import johanna.analysis.timeframes as tf
-from johanna.adapters.mt5 import ServerClock
-from johanna.analysis.strategy_context import FrozenMap, levels_at
-from johanna.analysis.strategy_contract import NOT_APPLICABLE_STATUS, NOT_EVALUABLE
-from johanna.analysis.timeframes import (
+import johanna.intelligence.analysis.strategy_interface as si
+import johanna.intelligence.analysis.timeframes as tf
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.intelligence.analysis.strategy_context import FrozenMap, levels_at
+from johanna.intelligence.analysis.strategy_contract import NOT_APPLICABLE_STATUS, NOT_EVALUABLE
+from johanna.intelligence.analysis.timeframes import (
     HTF_ALIGNMENT_INVALID,
     HTF_NOT_DECLARED,
     HTF_PARTIAL_SESSION,
@@ -40,7 +40,7 @@ from johanna.analysis.timeframes import (
     multi_timeframe_context_id,
     nests,
 )
-from johanna.strategy_coordination import coordinate
+from johanna.intelligence.strategy_coordination import coordinate
 
 WED_12 = utc(2026, 6, 17, 12)  # H1 and H4 close together (A9)
 WED_13 = utc(2026, 6, 17, 13)
@@ -484,7 +484,7 @@ def test_one_decision_time_and_one_clock_per_context() -> None:
     v12 = view("H4", WED_12, analysed_at=at + timedelta(seconds=5))
     with pytest.raises(tf.TimeframeContractError):
         build_multi_timeframe_context(ctx, [v12], {}, analysed_at=at)  # other clock
-    from johanna.analysis.strategy_context import unavailable  # noqa: PLC0415
+    from johanna.intelligence.analysis.strategy_context import unavailable  # noqa: PLC0415
 
     refused = unavailable("the T6 data gate refused this window (R1)", "R1", {})
     with pytest.raises(tf.TimeframeContractError):
@@ -581,7 +581,7 @@ def test_requirements_for_another_base_timeframe_are_not_applied(monkeypatch) ->
 
 
 def test_an_unavailable_base_context_keeps_the_strategy_own_handling(monkeypatch) -> None:
-    from johanna.analysis.strategy_context import unavailable  # noqa: PLC0415
+    from johanna.intelligence.analysis.strategy_context import unavailable  # noqa: PLC0415
 
     ctx = unavailable("the T6 data gate refused this window (R1)", "R1", {})
     plain = si.evaluate_strategy(SID, ctx, si.EvaluationInputs(t6_result={}))

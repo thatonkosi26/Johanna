@@ -10,9 +10,10 @@ import time
 
 import pytest
 from fake_mt5 import FakeMT5
+from shadow_activation import authorised
 
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.live_market import (
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import (
     BACKGROUND_DEFERRED,
     LiveMarketService,
     MarketUnavailable,
@@ -20,7 +21,7 @@ from johanna.live_market import (
     ThreadSessionRunner,
     background_reads,
 )
-from johanna.market_analysis import MarketAnalysisService
+from johanna.intelligence.market_analysis import MarketAnalysisService
 
 
 def live_service(fake: FakeMT5, **kwargs) -> LiveMarketService:
@@ -259,7 +260,7 @@ def test_real_background_analysis_feeds_the_closure_gate(tmp_path) -> None:
     """The real stack (fake MT5): background snapshot shapes match what the scheduler reads."""
     from test_decision_journal import _app
 
-    from johanna.shadow_evaluation import iso_z, parse_utc
+    from johanna.intelligence.shadow_evaluation import iso_z, parse_utc
 
     app = _app(tmp_path)
     app.start()
@@ -318,8 +319,8 @@ def _pinned_app(tmp_path, at):
     from risk_fixtures import pinned_fake
     from test_journal_store import Acl
 
-    from johanna.application import JohannaApplication
-    from johanna.config import AppConfig, StorageConfig
+    from johanna.backend.application import JohannaApplication
+    from johanna.infrastructure.config import AppConfig, StorageConfig
 
     fake = pinned_fake(at=at)
 
@@ -344,7 +345,7 @@ def _one_scheduled_pass(app):
     pass 30 s after that close. Returns the window close and the EURUSD H1 cycle rows."""
     from datetime import timedelta
 
-    from johanna.shadow_evaluation import parse_utc
+    from johanna.intelligence.shadow_evaluation import parse_utc
 
     with background_reads(quiet_seconds=0):
         _, snapshot = app.market_analysis.analyse_background("EURUSD", "H1")
@@ -352,7 +353,7 @@ def _one_scheduled_pass(app):
     boundary = parse_utc(closed[-1]["close_t"])
     clock = {"now": boundary - timedelta(minutes=1)}
     app.shadow._clock = lambda: clock["now"]
-    app.shadow.set_enabled(True)
+    authorised(app.shadow).set_enabled(True)
     app.shadow.stop()  # drive the pass directly
     clock["now"] = boundary + timedelta(seconds=30)
     app.shadow.run_once()
@@ -363,8 +364,8 @@ def _one_scheduled_pass(app):
 def test_end_to_end_pass_through_the_real_stack(tmp_path) -> None:
     """One scheduler pass with the real live market, analysis, risk and journal (fake MT5),
     at a pinned open-market instant."""
-    from johanna.analysis.sessions import EXNESS_T0_PROVISIONAL
-    from johanna.shadow_evaluation import market_closed
+    from johanna.intelligence.analysis.sessions import EXNESS_T0_PROVISIONAL
+    from johanna.intelligence.shadow_evaluation import market_closed
 
     app = _pinned_app(tmp_path, _open_at())
     app.start()
@@ -378,7 +379,7 @@ def test_end_to_end_pass_through_the_real_stack(tmp_path) -> None:
         decision = app.decisions.get(rows[0]["decision_id"])["decision"]
         assert decision["capture_source"] == "scheduled_evaluation"
         assert rows[0]["contention_deferrals"] == 0
-        from johanna.shadow_evaluation import T4_STATES
+        from johanna.intelligence.shadow_evaluation import T4_STATES
 
         detail = app.shadow.cycle(rows[0]["id"])["evaluation"]
         t4 = [g for g in detail["gates"] if g["gate"] == "T4.window_validation"]
@@ -392,8 +393,8 @@ def test_end_to_end_pass_through_the_real_stack(tmp_path) -> None:
 def test_end_to_end_pass_in_a_market_closure_is_skipped(tmp_path) -> None:
     """The same real stack at a pinned Saturday: the real T0 calendar creates the window as
     SKIPPED / market_closed, and it is never evaluated (no attempt, no decision)."""
-    from johanna.analysis.sessions import EXNESS_T0_PROVISIONAL
-    from johanna.shadow_evaluation import market_closed
+    from johanna.intelligence.analysis.sessions import EXNESS_T0_PROVISIONAL
+    from johanna.intelligence.shadow_evaluation import market_closed
 
     app = _pinned_app(tmp_path, _closed_at())
     app.start()

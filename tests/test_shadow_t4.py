@@ -19,15 +19,15 @@ from test_journal_store import raw, started
 from test_market_analysis import FakeLive, FixedClock, service
 from test_window_validation import snapshot
 
-from johanna import shadow_evaluation as se
-from johanna.adapters.mt5 import ServerClock
-from johanna.decision_journal import DecisionJournal
-from johanna.shadow_evaluation import (
+from johanna.integrations.adapters.mt5 import ServerClock
+from johanna.intelligence import shadow_evaluation as se
+from johanna.intelligence.shadow_evaluation import (
     ShadowEvaluationService,
     analysis_gates,
     parse_utc,
     t4_state,
 )
+from johanna.persistence.decision_journal import DecisionJournal
 
 
 # ====================================================================== t4_state / gates (pure)
@@ -90,7 +90,13 @@ def _real_scheduler(tmp_path, bars, *, delay=0.8, monkeypatch):
     store = started(tmp_path, clock=lambda: clock["now"])
     journal = DecisionJournal(store, clock=lambda: clock["now"])
     scheduler = ShadowEvaluationService(
-        store, journal, analysis, KeyedRisk(), ServerClock(), clock=lambda: clock["now"]
+        store,
+        journal,
+        analysis,
+        KeyedRisk(),
+        ServerClock(),
+        clock=lambda: clock["now"],
+        activation_authorised=True,
     )
     scheduler.set_enabled(True)
     clock["now"] = close + timedelta(seconds=30)

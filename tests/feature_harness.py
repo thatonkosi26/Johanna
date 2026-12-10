@@ -20,8 +20,11 @@ from typing import Any
 
 from htf_fixtures import WINDOW, bars, snapshot_at, utc
 
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.snapshot import evaluate_snapshot
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.snapshot import evaluate_snapshot
 
 M15, H1, H4, D1 = timedelta(minutes=15), timedelta(hours=1), timedelta(hours=4), timedelta(days=1)
 STEP = {"M15": M15, "H1": H1, "H4": H4, "D1": D1}

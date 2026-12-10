@@ -18,9 +18,20 @@ from t6_fixtures import trend_bars
 from test_application import _config
 from test_strategies import suite_for
 
-from johanna import autonomy
-from johanna.application import JohannaApplication, _services
-from johanna.autonomy import (
+from johanna.backend.application import JohannaApplication, _services
+from johanna.backend.operations import readiness
+from johanna.domain import execution as boundary
+from johanna.domain.execution import (
+    DisabledExecutionService,
+    ExecutionPermissionRefused,
+    ExecutionResult,
+    ExecutionUnavailableError,
+    OrderIntent,
+)
+from johanna.infrastructure.config import AppConfig, ConfigurationError
+from johanna.intelligence.strategy_coordination import coordinate
+from johanna.risk import autonomy
+from johanna.risk.autonomy import (
     AUTHORISATION_CONTRADICTORY,
     AUTHORISATION_INVALID,
     AUTHORISATION_MISSING,
@@ -43,18 +54,7 @@ from johanna.autonomy import (
     verify_execution_service,
     verify_services,
 )
-from johanna.config import AppConfig, ConfigurationError
-from johanna.domain import execution as boundary
-from johanna.domain.execution import (
-    DisabledExecutionService,
-    ExecutionPermissionRefused,
-    ExecutionResult,
-    ExecutionUnavailableError,
-    OrderIntent,
-)
-from johanna.operations import readiness
-from johanna.risk_engine import RiskPolicy
-from johanna.strategy_coordination import coordinate
+from johanna.risk.risk_engine import RiskPolicy
 
 INTENT = OrderIntent(
     symbol="EURUSD", side="buy", volume=Decimal("0.01"), order_type="market", origin="autonomous"
@@ -249,8 +249,8 @@ def test_the_phase4_api_response_carries_the_denial_without_changing_the_journal
 def test_shadow_mode_cannot_enable_order_execution() -> None:
     denied(decide_execution(shadow=True, authorisation=VALID_LOOKING), SHADOW_NEVER_EXECUTES)
     denied(decide_execution(requested_mode="shadow"), SHADOW_NEVER_EXECUTES)
-    import johanna.shadow_evaluation as shadow_evaluation  # noqa: PLC0415
-    import johanna.shadow_intents as shadow_intents  # noqa: PLC0415
+    import johanna.intelligence.shadow_evaluation as shadow_evaluation  # noqa: PLC0415
+    import johanna.intelligence.shadow_intents as shadow_intents  # noqa: PLC0415
 
     for module in (shadow_evaluation, shadow_intents):
         source = open(module.__file__, encoding="utf-8").read()
@@ -335,7 +335,7 @@ def test_the_composition_root_requires_exactly_one_refusing_boundary(tmp_path) -
 
 
 def test_a_permissive_service_injected_into_the_builder_is_refused(monkeypatch, tmp_path) -> None:
-    import johanna.application as application  # noqa: PLC0415
+    import johanna.backend.application as application  # noqa: PLC0415
 
     monkeypatch.setattr(application, "DisabledExecutionService", _PermissiveExecution)
     with pytest.raises(ExecutionPolicyViolation):

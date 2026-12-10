@@ -21,3 +21,8 @@ execution_enabled = false
 # read-only MT5 collector inside the backend and the dashboard reads its output directories.
 # Leave unset to serve stored data only (no MT5 connection is made).
 # collectors_config = "collectors.toml"
+
+# Johanna News headlines (2026-12-09). Off by default. A feed is read only when news_enabled is
+# true AND its id is listed here by the owner. Ids: fed-press, ecb-press, boe-news,
+# boj-whatsnew (official public central-bank feeds; verify each URL before authorising).
+# news_sources = []

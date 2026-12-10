@@ -12,17 +12,18 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fake_mt5 import FakeMT5
+from shadow_activation import authorised
 from test_decision_journal import _app
 from test_journal_store import raw, started
 from test_shadow_evaluation import MIDNIGHT, Risk, cycles, setup
 from test_shadow_journal import V2, _v2_journal
 
-from johanna import journal_store as js
-from johanna.account_intelligence import AccountIntelligenceService
-from johanna.adapters.mt5 import MetaTrader5Adapter, ServerClock
-from johanna.journal_store import DB_NAME, KEY_NAME, migration_statements, validate_pair
-from johanna.live_market import LiveMarketService, background_reads
-from johanna.shadow_evaluation import MAX_CONSECUTIVE_ERRORS, ShadowEvaluationService
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter, ServerClock
+from johanna.integrations.live_market import LiveMarketService, background_reads
+from johanna.intelligence.shadow_evaluation import MAX_CONSECUTIVE_ERRORS, ShadowEvaluationService
+from johanna.persistence import journal_store as js
+from johanna.persistence.journal_store import DB_NAME, KEY_NAME, migration_statements, validate_pair
+from johanna.risk.account_intelligence import AccountIntelligenceService
 
 
 # ====================================================================== 2. lifecycle
@@ -108,7 +109,13 @@ def test_restart_never_changes_the_persisted_enabled_state(tmp_path) -> None:
     service, clock, analysis, _ = setup(tmp_path)
     for _ in range(2):
         revived = ShadowEvaluationService(
-            service.store, service.decisions, analysis, Risk(), ServerClock(), clock=clock
+            service.store,
+            service.decisions,
+            analysis,
+            Risk(),
+            ServerClock(),
+            clock=clock,
+            activation_authorised=True,
         )
         revived.start()
         revived.stop()
@@ -131,7 +138,7 @@ def test_paused_scheduler_is_unhealthy(tmp_path) -> None:
 def test_no_scheduler_thread_survives_backend_shutdown(tmp_path) -> None:
     app = _app(tmp_path)
     app.start()
-    app.shadow.set_enabled(True)
+    authorised(app.shadow).set_enabled(True)  # simulated approval (RD-12 lock)
     assert app.shadow._thread is not None and app.shadow._thread.is_alive()
     app.stop()
     assert app.shadow._thread is None
@@ -176,7 +183,13 @@ def test_crash_after_capture_never_duplicates_decisions_or_gates(tmp_path, monke
         )
     clock.advance(seconds=30)
     revived = ShadowEvaluationService(
-        service.store, service.decisions, analysis, Risk(), ServerClock(), clock=clock
+        service.store,
+        service.decisions,
+        analysis,
+        Risk(),
+        ServerClock(),
+        clock=clock,
+        activation_authorised=True,
     )
     revived._recover_interrupted(clock.now)
     revived.run_once()

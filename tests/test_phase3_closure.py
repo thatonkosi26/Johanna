@@ -37,14 +37,15 @@ from test_strategies import FILLER_REASON, not_q, qualified, suite
 from test_strategy_integration import authorisation, record
 from test_window_validation import candle, snapshot
 
-from johanna import risk_engine
-from johanna.analysis import strategy_breakout as br
-from johanna.analysis.decision import capture_analysis, evaluate_market_snapshot_with_validation
-from johanna.analysis.strategies import evaluate_strategies
-from johanna.analysis.strategy_contract import STRATEGY_IDS
-from johanna.analysis.strategy_params import PARAMETER_REGISTER, PARAMETER_STATUS
-from johanna.risk_engine import COST_TERMS, RISK_POLICY
-from johanna.strategy_coordination import (
+from johanna.intelligence.analysis import strategy_breakout as br
+from johanna.intelligence.analysis.decision import (
+    capture_analysis,
+    evaluate_market_snapshot_with_validation,
+)
+from johanna.intelligence.analysis.strategies import evaluate_strategies
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS
+from johanna.intelligence.analysis.strategy_params import PARAMETER_REGISTER, PARAMETER_STATUS
+from johanna.intelligence.strategy_coordination import (
     COORDINATION_VERSION,
     DEFECT,
     EVALUATED,
@@ -57,6 +58,8 @@ from johanna.strategy_coordination import (
     coordinate,
     evaluation_integrity,
 )
+from johanna.risk import risk_engine
+from johanna.risk.risk_engine import COST_TERMS, RISK_POLICY
 
 TC, BR, RR, LS = STRATEGY_IDS
 OTHERS = (BR, RR, LS)
@@ -263,7 +266,7 @@ def test_an_unavailable_context_stays_not_evaluable_and_reports_defects() -> Non
 
 def test_historical_v1_records_are_not_rewritten() -> None:
     """The journal stores the coordination's own version; a v1 record keeps 1."""
-    from johanna.decision_journal import analysis_record
+    from johanna.persistence.decision_journal import analysis_record
 
     env = envelope()
     stored = analysis_record(env)["t6_evidence"]["strategies"]["coordination"]
@@ -362,13 +365,13 @@ def test_phase4_scans_results_even_if_the_coordinator_itself_ignored_the_defect(
 ) -> None:
     """Phase 4's scan is independent of the coordination state: with a (simulated) faulty
     coordinator that still authorises, the defect alone refuses the proposal."""
-    import johanna.strategy_coordination as sc
+    import johanna.intelligence.strategy_coordination as sc
 
     env = _authorised(BR)
     stale = copy.deepcopy(env["strategies"]["coordination"])
     env = _inject(env, LS, {"setup_status": "not_evaluable", "direction": None,
                             "reason_codes": ["contract_violation"]}, regenerate=False)  # fmt: skip
-    monkeypatch.setattr(sc, "coordinate", lambda suite: copy.deepcopy(stale))
+    monkeypatch.setattr(sc, "coordinate", lambda suite, *a, **k: copy.deepcopy(stale))
     auth = _refused(_proposal(env, BR), "evaluation_integrity")
     assert "liquidity_sweep_reversal" in auth["reason"]
 
@@ -630,7 +633,7 @@ def test_k6_stop_references_per_strategy() -> None:
     )
     import inspect
 
-    from johanna.analysis import strategy_range, strategy_sweep
+    from johanna.intelligence.analysis import strategy_range, strategy_sweep
 
     assert '"reaction_extreme"' in inspect.getsource(strategy_range)
     sweep_source = inspect.getsource(strategy_sweep)
@@ -817,7 +820,7 @@ def test_trend_continuation_t6_ids_stay_evaluated() -> None:
 
 # ---------------------------------------------------------------------- vocabulary consistency
 def test_vocabulary_ownership_and_the_allowlist() -> None:
-    from johanna.analysis.strategy_interface import REGISTRY
+    from johanna.intelligence.analysis.strategy_interface import REGISTRY
 
     assert set(REASON_VOCABULARY) == set(STRATEGY_IDS) == set(INPUT_UNAVAILABLE_CODES)
     seen: dict[str, str] = {}
@@ -862,7 +865,12 @@ def _module_codes(module, prefixes: tuple[str, ...]) -> set[str]:
 
 @pytest.mark.parametrize("sid", STRATEGY_IDS)
 def test_vocabulary_equals_module_literals_plus_interface_and_t6_codes(sid) -> None:
-    from johanna.analysis import strategy_breakout, strategy_range, strategy_sweep, strategy_trend
+    from johanna.intelligence.analysis import (
+        strategy_breakout,
+        strategy_range,
+        strategy_sweep,
+        strategy_trend,
+    )
 
     module = {TC: strategy_trend, BR: strategy_breakout, RR: strategy_range,
               LS: strategy_sweep}[sid]  # fmt: skip
@@ -885,8 +893,8 @@ def test_vocabulary_holds_the_interfaces_runtime_codes(sid, monkeypatch) -> None
 
     from test_htf_context import req
 
-    from johanna.analysis import strategy_interface as si
-    from johanna.analysis.timeframes import HTF_UNAVAILABLE
+    from johanna.intelligence.analysis import strategy_interface as si
+    from johanna.intelligence.analysis.timeframes import HTF_UNAVAILABLE
 
     ctx = context(breakout_spec(), resistance=[RESISTANCE])
     inputs = si.EvaluationInputs(t6_result={})
@@ -913,7 +921,7 @@ def test_tc_t6_identifiers_are_exactly_t6s_checks_and_vetoes() -> None:
     import inspect
     import re
 
-    from johanna.analysis import setups
+    from johanna.intelligence.analysis import setups
 
     shape = re.compile(r"^(TC[1-6]|V[0-9])_[a-z0-9_]+$")
     tree = ast.parse(inspect.getsource(setups))
@@ -937,7 +945,7 @@ def test_every_code_the_strategies_emit_is_registered() -> None:
     BR/RR/LS on every labelled Phase 3 context; every emitted code is registered."""
     from test_phase3_acceptance import LABELLED
 
-    from johanna.analysis import strategy_range, strategy_sweep
+    from johanna.intelligence.analysis import strategy_range, strategy_sweep
 
     emitted: dict[str, set[str]] = {sid: set() for sid in STRATEGY_IDS}
     bars = trend_bars()
@@ -1057,12 +1065,12 @@ def test_phase4_refuses_a_hidden_defect_even_if_the_coordinator_ignores_it(
     case, monkeypatch
 ) -> None:
     """A (simulated) faulty coordinator that still authorises: Phase 4's own scan refuses."""
-    import johanna.strategy_coordination as sc
+    import johanna.intelligence.strategy_coordination as sc
 
     env = _authorised(BR)
     stale = copy.deepcopy(env["strategies"]["coordination"])
     env = _inject(env, BR, {"reason_codes": PHASE4_HIDDEN[case](BR)}, regenerate=False)
-    monkeypatch.setattr(sc, "coordinate", lambda suite: copy.deepcopy(stale))
+    monkeypatch.setattr(sc, "coordinate", lambda suite, *a, **k: copy.deepcopy(stale))
     auth = _refused(_proposal(env, BR), "evaluation_integrity")
     assert "breakout_retest" in auth["reason"]
 
@@ -1082,8 +1090,13 @@ def _missing(sid: str, status: str) -> str:
 
 
 def test_reason_codes_required_mirrors_the_interface_and_the_modules() -> None:
-    from johanna.analysis import strategy_breakout, strategy_range, strategy_sweep, strategy_trend
-    from johanna.analysis.strategy_interface import REGISTRY
+    from johanna.intelligence.analysis import (
+        strategy_breakout,
+        strategy_range,
+        strategy_sweep,
+        strategy_trend,
+    )
+    from johanna.intelligence.analysis.strategy_interface import REGISTRY
 
     registry = {sid: REGISTRY[sid].reason_codes_required for sid in STRATEGY_IDS}
     modules = {TC: strategy_trend, BR: strategy_breakout, RR: strategy_range, LS: strategy_sweep}
@@ -1184,7 +1197,7 @@ def test_the_interface_and_the_coordinator_agree_on_a_no_code_result(sid, monkey
 
     from test_phase3_acceptance import LABELLED
 
-    from johanna.analysis import strategy_interface as si
+    from johanna.intelligence.analysis import strategy_interface as si
 
     rows = [row for row in LABELLED if row[1] == sid and row[3] != "qualified"]
     assert rows
@@ -1293,7 +1306,7 @@ def test_phase4_refuses_a_missing_explanation_even_if_the_coordinator_ignores_it
 ) -> None:
     """A monkeypatched coordinator that returns the earlier, benign authorisation, plus a
     supplied coordination altered to claim a complete evaluation: Phase 4's own scan refuses."""
-    import johanna.strategy_coordination as sc
+    import johanna.intelligence.strategy_coordination as sc
 
     env = _authorised(BR)
     benign = copy.deepcopy(env["strategies"]["coordination"])
@@ -1304,7 +1317,7 @@ def test_phase4_refuses_a_missing_explanation_even_if_the_coordinator_ignores_it
         "complete": True,
         "defects": [],
     }
-    monkeypatch.setattr(sc, "coordinate", lambda suite: copy.deepcopy(benign))
+    monkeypatch.setattr(sc, "coordinate", lambda suite, *a, **k: copy.deepcopy(benign))
     auth = _refused(_proposal(env, BR), "evaluation_integrity")
     assert "liquidity_sweep_reversal" in auth["reason"]
 

@@ -50,6 +50,10 @@ def _row(page, key: str) -> str:
 def _open(page, url) -> None:
     _load(page, url, "risk")
     page.wait_for("document.querySelector('#risk-status-chip')?.dataset.riskStatus !== 'none'", 20)
+    # The working (validations, sizing, costs, readiness) sits in a disclosure that starts closed;
+    # open it as the operator would so its rendered text is visible. It stays open across renders.
+    page.click("#risk-details > summary")
+    page.wait_for("document.querySelector('#risk-details')?.open === true", 5)
 
 
 def _serve_risk(tmp_path, fake, env, costs=None):

@@ -29,8 +29,12 @@ from risk_fixtures import (
 )
 from test_market_analysis import FixedClock
 
-from johanna.adapters.economic_calendar import CalendarEvent, CalendarSnapshot, Freshness
-from johanna.decision_cycle import DecisionCycleService
+from johanna.integrations.adapters.economic_calendar import (
+    CalendarEvent,
+    CalendarSnapshot,
+    Freshness,
+)
+from johanna.intelligence.decision_cycle import DecisionCycleService
 
 AT = PINNED_AT  # Wednesday 2026-11-18 12:00:30 UTC (mid-session, no rollover to next close)
 

@@ -27,8 +27,8 @@ import json
 import sys
 from pathlib import Path
 
-from johanna.history_exports import EXIT_CODES, inspect_export
-from johanna.replay_registry import inside_protected_data
+from johanna.persistence.replay_registry import inside_protected_data
+from johanna.research.history_exports import EXIT_CODES, inspect_export
 
 
 def _decode(raw: bytes) -> str:

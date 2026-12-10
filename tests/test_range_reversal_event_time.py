@@ -43,8 +43,8 @@ from strategy_fixtures import (
     t6_market,
 )
 
-from johanna.analysis import strategy_range as rr
-from johanna.analysis.strategy_context import Candle, atr_at, context_at, levels_at
+from johanna.intelligence.analysis import strategy_range as rr
+from johanna.intelligence.analysis.strategy_context import Candle, atr_at, context_at, levels_at
 
 STEP = timedelta(hours=1)
 RANGING = {"regime": "ranging", "bias": "neutral"}
@@ -391,7 +391,7 @@ NEAR_TOUCH = range_spec(reaction=(1.1005, 1.1012, 1.10028, 1.1010))  # low 3e-5 
 
 
 def test_h_the_registry_evaluates_v3() -> None:
-    from johanna.analysis import strategy_interface as si  # noqa: PLC0415
+    from johanna.intelligence.analysis import strategy_interface as si  # noqa: PLC0415
 
     assert rr.STRATEGY_VERSION == 3 and rr.SUPPORTED_VERSIONS == (2, 3)
     assert si.spec(rr.STRATEGY_ID).version == 3
@@ -432,6 +432,7 @@ def test_h_v3_never_falls_back_to_the_decision_time_atr(bad) -> None:
 def _reviewed_v2():
     """The reviewed range_reversal@v2 source (2026-12-01), frozen and hash-pinned, as an oracle."""
     import hashlib  # noqa: PLC0415
+    import importlib  # noqa: PLC0415
     import importlib.machinery  # noqa: PLC0415
     import importlib.util  # noqa: PLC0415
     from pathlib import Path  # noqa: PLC0415
@@ -442,7 +443,34 @@ def _reviewed_v2():
     loader = importlib.machinery.SourceFileLoader("strategy_range_v2_reviewed", str(path))
     spec = importlib.util.spec_from_loader("strategy_range_v2_reviewed", loader)
     module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
+    # The frozen source predates the 2026-12-09 package restructure and imports the analysis
+    # package by its old name (johanna.analysis -> johanna.intelligence.analysis). It is aliased
+    # only while the oracle executes, so the pinned bytes stay unchanged.
+    import sys  # noqa: PLC0415
+
+    from johanna.intelligence import analysis as current  # noqa: PLC0415
+
+    old = "johanna.analysis"
+    aliases = {old: current}
+    for name in (
+        "features",
+        "setups",
+        "strategy_context",
+        "strategy_contract",
+        "strategy_params",
+        "targets",
+    ):
+        aliases[f"{old}.{name}"] = importlib.import_module(f"{current.__name__}.{name}")
+    saved = {name: sys.modules.get(name) for name in aliases}
+    sys.modules.update(aliases)
+    try:
+        loader.exec_module(module)
+    finally:
+        for name, previous in saved.items():
+            if previous is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = previous
     assert module.STRATEGY_VERSION == 2
     return module
 

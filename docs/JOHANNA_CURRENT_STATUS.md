@@ -1,8 +1,75 @@
 # Johanna — Current Status and Development Roadmap
 
 **Authoritative central status document.**
-**Last updated:** 2026-12-04 (Phase 3 closure cycle through the gate5–gate8 integrity corrections and Gate9 market-analysis binding: banner below). Before that: 2026-11-27 (roadmap Phase 1, Day 7: architecture foundation of Days 1–6, autonomy policy, activation evidence; §2.1, §3, §18, §24, §27; the full Phase 1 architecture is in `docs/JOHANNA_FOUR_STRATEGY_IMPLEMENTATION.md` §12). Earlier: 2026-11-20 workday closeout (`docs/JOHANNA_TODAY_WORK_REPORT.md`)
+**Last updated:** 2026-12-09 (Phase 7 closure cycle, later banner; earlier: approved-decisions implementation: DQ-A, D1, D2, D2b, D6, D14, M15 designs; banner below). Before that: 2026-12-08 (ledger reconciliation and G9R-I1). Before that: 2026-12-04 (Phase 3 closure cycle through the gate5–gate8 integrity corrections and Gate9 market-analysis binding: banner below). Before that: 2026-11-27 (roadmap Phase 1, Day 7: architecture foundation of Days 1–6, autonomy policy, activation evidence; §2.1, §3, §18, §24, §27; the full Phase 1 architecture is in `docs/JOHANNA_FOUR_STRATEGY_IMPLEMENTATION.md` §12). Earlier: 2026-11-20 workday closeout (`docs/JOHANNA_TODAY_WORK_REPORT.md`)
 **Maintainer rule:** see §25, *Document maintenance*.
+
+> **Update 2026-12-09, roadmap decisions (owner; recorded by Claude).** Roadmap accepted in principle (RD-0). Decisions RD-1 to RD-9 are recorded in [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md) §23:
+> - **RD-1:** the live-trading gates are named the Dry-Run Readiness Gate and the Live Execution Authorisation Gate.
+> - **RD-2:** **DD-05 amended**: building scheduled M15 cycles is authorised; activation is not; the scheduler stays inactive by default.
+> - **RD-3:** no paid Gemini calls; a budget proposal comes first.
+> - **RD-4:** independent review is required for critical gates; none appointed yet.
+> - **RD-5:** per-user risk preferences under Administrator hard limits (strictest applies).
+> - **RD-6:** ZAR conversion source hierarchy with recorded provenance; fail closed.
+> - **RD-7:** **multi-pair architecture approved** as a core requirement (six layers); status PARTIALLY IMPLEMENTED, not accepted (roadmap §8.10). Conflict found: the accepted cycle-level WAIT on any incomplete M15 member (owner decision).
+> - **RD-8:** timeframe policy confirmed: M15 is decision-eligible (DD-06); H1/H4/D1 are context or research.
+> - **RD-9:** default-deny authorisation; remediated in code 2026-12-09 (unclassified routes now answer 404 for everyone; every existing route keeps its level), requires independent review.
+> - Phase 7 items unchanged and not accepted; `COST_TERMS` empty; execution disabled; no scheduler activated.
+> - **Further decisions RD-10 to RD-16 (same day):**
+>   - **RD-10:** per-instrument decision isolation. The proposal (`plans/2026-12-09_RD10_PER_INSTRUMENT_DECISION_ISOLATION_PROPOSAL.md`) is **approved in principle** and its owner decisions are resolved (RD-10.1 conservative exposure bound, RD-10.2 narrow allowlist, RD-10.3 integer contract versions with historical ids unchanged). **Implementation is deferred** until after the UI/UX and restructure completion and the Phase 7 reviews; nothing is implemented.
+>   - **RD-11:** three instruments and the four-member limit kept; excluded instruments are now reported with reasons.
+>   - **RD-12:** scheduler activation locked in the backend: `POST /api/shadow/scheduler` refuses enabling (403) and a stored "enabled" no longer resumes at start-up.
+>   - **RD-13:** independent review stays outstanding for Claude's own changes.
+>   - **RD-14:** external FX provider deferred.
+>   - **RD-15:** no read-only real-account access.
+>   - **RD-16:** MP-1 to MP-4 wait for the UI/UX and restructure completion and the Phase 7 reviews.
+> - The default-deny (RD-9), scheduler-lock (RD-12) and exclusion-report (RD-11) code changes are **not accepted**; independent review is outstanding.
+
+> **Update 2026-12-09, latest (roadmap reassessment; Claude).** The single authoritative roadmap is now [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md) (two pillars: Trading Engine primary, Desktop Platform supporting; workstreams 0–12; evaluation programme; acceptance gates A–G, distinct from Live Gate A/B). §17 below is kept as a superseded historical record; §16 and §18–§22 and §26 carry pointers. This document remains the detailed current-status record. The 2026-12-09 desktop transformation (restructure, authentication, workspaces, operating modes, account configuration, Gemini with mocks) is **IMPLEMENTED — REQUIRES INDEPENDENT REVIEW** (`JOHANNA_DESKTOP_TRANSFORMATION_REPORT_2026-12-09.md`). Phase 7 outstanding items unchanged; `COST_TERMS` empty; execution disabled.
+
+> **Update 2026-12-09, later (Phase 7 closure cycle; Claude).** Full record: ledger §12–§13.
+> - **F6:** `RISK_ENGINE_VERSION` 8 → 9 (ledger §13.1). **G9R-I1** gained F3 (snapshot and broker-symbol consistency) and G9R-1; 49 tests (§13.2). A final independent review found 1 medium and 7 minor issues, all fixed (§13.3).
+> - **Regression (tree `587bffb0…`), reduced at the user's direction to one full run per interpreter (weaker than the three-run target; not equivalent):**
+>   - 3.13.3: 6,453 passed, 1 skipped.
+>   - 3.11.8: 6,453 passed, 1 skipped (rerun). The first 3.11 run is **invalid**: the disk filled (44 failed, 198 errors, mostly `OSError` creating pytest temp directories); not excluded.
+> - **Final full runs on the current tree `1669a1dd…` (ledger §13.6):** 3.13.3 and 3.11.8, 6,476 passed and 1 skipped each, exit 0; D1 classification clean for both; the 22 swap tests and the D1-5 test confirmed in the JUnit XML. Evidence: `docs/evidence/phase7-closure-2026-12-09/`. Acceptance summary and D14 evidence: ledger §13.7.
+> - **Changes after the `587bffb0…` runs (tree `1669a1dd…`, first targeted, then covered by the final runs):**
+>   - D1-5 classifier fix: a bare `KeyboardInterrupt` in a traceback no longer marks a completed run as interrupted.
+>   - 22 D15 swap regression tests (transcribed Exness Standard Cent specifications as a labelled synthetic fixture).
+>   - Related suites: 705 passed on both interpreters. Ruff clean.
+> - **Swap calculator:** verified correct for EURUSDc, GBPUSDc and USDJPYc (accepted by the user as a technical finding). No source change.
+> - **Status:** Phase 7 **not complete** (D15 blocked externally). F6, G9R-I1, DQ-A, D1 and D2 await your acceptance; D14 awaits your confirmation. Nothing deployed, migrated, restarted or committed; no MT5.
+
+> **Update 2026-12-09 (approved-decisions directive of 2026-12-08; Claude).** Full record: `docs/JOHANNA_LEDGER_RECONCILIATION_2026-12-08.md` §4–§12.
+> - **DQ-A built:** cost-evidence workbench (API `/api/costs/workbench`, Evidence page section) on **temporary journals only**. Production writes are disabled in code, and approval needs the typed-back value, a reason and matching reference terms. Independently reviewed, findings fixed; not accepted.
+> - **D1 browser-failure policy in force:** a failure is ENVIRONMENTAL only with structured network evidence in the test's own window and a JUnit-proven passing individual re-run (`scripts/classify_browser_failures.py`).
+> - **G9R-I1:** independently reviewed (verdict B), F1/F3/F4 fixed; **not accepted**. F6 resolved 2026-12-09: `RISK_ENGINE_VERSION` is **9** (ledger §13.1). Recorded shadow windows keep their r8 keys; new windows are keyed `|r9`.
+> - **D2:** P6.2b.8/.9/.10 and B7.2 reconciled; no defects; no acceptance recorded. B7.2 report placeholders filled with dated evidence.
+> - **D6 and M15:** documents only (`JOHANNA_D6_STRATEGY_PARAMETER_RESEARCH_PLAN.md`, `JOHANNA_M15_OFFLINE_DESIGN_2026-12-08.md`). No parameter changed, no export, no replay.
+> - **D14:** root CSV SHA-256 = the recorded `83f60789…4489`; not asserted as confirmation.
+> - **Regression (tree `afa1153c…`):**
+>   - 3.13.3: 6,431 passed, 1 skipped.
+>   - 3.11.8: 6,430 passed, 1 skipped, 1 ENVIRONMENTAL browser failure (`ERR_NO_BUFFER_SPACE`, individual re-run passed).
+>   - Ruff and `node --check` clean.
+> - **Unchanged:**
+>   - D15 outstanding, `COST_TERMS` empty, so Phase 7 is not complete and Phase 6 stays deferred;
+>   - nothing deployed or restarted;
+>   - no MT5, provider or Git action.
+
+> **Update 2026-12-08 (ledger reconciliation, regression triage, G9R-I1; Claude, under `docs/CLAUDE_HANDOVER_2026-12-07.md`).** The reconciled open-item ledger is now `docs/JOHANNA_LEDGER_RECONCILIATION_2026-12-08.md`. It supersedes `JOHANNA_OUTSTANDING_WORK_REGISTER.md` for current status; the register is kept as history.
+> - **Regression baseline repaired.** The 2026-12-07 red baseline had two causes:
+>   - Python 3.13 collection failed because NumPy was not a declared test dependency (now in the `dev` extra);
+>   - 17 `test_trend_integration.py` failures were a test-expectation defect, because the D16 coordinator cost-note wording was not mapped in the baseline comparison.
+>
+>   The browser, journal and keep-alive errors did not reproduce. Results are in ledger §3.
+> - **G9R-I1 closed in source.** Phase 4 now refuses an analysis whose symbol or timeframe differs from the requested ones (check `analysis_identity`). It is implemented and tested, self-reviewed only, not accepted and **not deployed**. `RISK_ENGINE_VERSION` ~~stays 8~~ is 9 since 2026-12-09 (F6; `JOHANNA_PHASE3_IMPLEMENTATION.md` §6.15).
+> - **Unchanged:**
+>   - production `COST_TERMS` is empty, and the production journal is at v6 (v7 staged);
+>   - execution is DISABLED and the scheduler is OFF;
+>   - D15 is pending, so Phase 7 as a whole is not accepted;
+>   - D16 is accepted as a pathway only;
+>   - there was no MT5, provider, deployment or Git action.
+> - The running backend (started 2026-12-06 21:13 UTC) predates these changes.
 
 > **Phase 3 status correction (DD-34, recorded 2026-12-04 during R-Phase 4/5): Phase 3 was formally ACCEPTED by the user on 4 December 2026.** Statements below that Phase 3 is "not accepted", "unaccepted" or "awaiting user acceptance" are the historical record from before that decision and are kept unchanged. Accepted limitations carried forward: `ERR_NO_BUFFER_SPACE` (Windows) is not permanently resolved; Phase 4 does not compare the analysis's own symbol and timeframe with the requested ones (later hardening); production `COST_TERMS` is empty, so live proposals stay UNVERIFIED; strategies 2–4 use provisional, unvalidated parameters; execution DISABLED and scheduler OFF. The Phase 3 implementation is not reopened. R-Phase 4/5 status: `docs/R_PHASE_4_5_IMPLEMENTATION_REPORT.md` (implemented; not accepted).
 
@@ -448,6 +515,8 @@ P6.2b.8 requires **no** schema change.
 
 ## 16. Frontend and control centre (B7)
 
+> **Roadmap superseded (2026-12-09).** The authoritative roadmap is now [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md). The roadmap content of this section is kept as a historical record and is not current direction.
+
 | Phase | Scope | Label |
 |---|---|---|
 | B7.1 | Frontend coverage, UX and workflow audit (`docs/B71_*.md`) | COMPLETE (documentation) |
@@ -467,6 +536,10 @@ The `docs/B72_IMPLEMENTATION_REPORT.md` placeholders are still unfilled (§24).
 ---
 
 ## 17. Future development roadmap (overview)
+
+> **SUPERSEDED 2026-12-09.** The authoritative roadmap is [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md). The table below is the pre-December roadmap, kept unchanged as a historical record (§25: removed from current direction with the owner-authorised roadmap reassessment). Several rows are out of date (for example, strategies 2–4 are implemented and accepted with Phase 3; B7.3–B7.7 were replaced by the desktop transformation; execution is now a major workstream, roadmap §8.8).
+
+### 17.1 Historical record: pre-December roadmap table
 
 All items below are **PROPOSED** unless stated otherwise. They remain standing objectives until completed or explicitly removed with the user's approval (§25).
 
@@ -493,6 +566,8 @@ All items below are **PROPOSED** unless stated otherwise. They remain standing o
 ---
 
 ## 18. The four trading strategies
+
+> **Roadmap superseded (2026-12-09).** The authoritative roadmap is now [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md). The roadmap content of this section is kept as a historical record and is not current direction.
 
 These four strategies are **standing future development objectives**, not optional suggestions.
 
@@ -547,6 +622,8 @@ These four strategies are **standing future development objectives**, not option
 
 ## 19. Historical backtesting and validation
 
+> **Roadmap superseded (2026-12-09).** The authoritative roadmap is now [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md). The roadmap content of this section is kept as a historical record and is not current direction.
+
 **PROPOSED.**
 - **Approach:**
   - A backtest harness that runs the **same** strategy and risk code over broker history.
@@ -562,6 +639,8 @@ These four strategies are **standing future development objectives**, not option
 
 ## 20. ML meta-model improvements
 
+> **Roadmap superseded (2026-12-09).** The authoritative roadmap is now [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md). The roadmap content of this section is kept as a historical record and is not current direction.
+
 **PROPOSED (deferred until backtest and forward evidence exist).**
 - **Role:** a meta-model that ranks or filters candidates already produced by the rule-based strategies, for example by estimating the probability of reaching the target before the stop.
 - **Constraints:**
@@ -572,6 +651,8 @@ These four strategies are **standing future development objectives**, not option
 ---
 
 ## 21. Economic news and contextual analysis
+
+> **Roadmap superseded (2026-12-09).** The authoritative roadmap is now [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md). The roadmap content of this section is kept as a historical record and is not current direction.
 
 **PROPOSED.**
 - **Event-risk filter:** high-impact calendar events near the entry block or flag a setup. A calendar adapter exists in source; no filter is implemented.
@@ -584,6 +665,8 @@ These four strategies are **standing future development objectives**, not option
 ---
 
 ## 22. Multi-pair and multi-timeframe scanning
+
+> **Roadmap superseded (2026-12-09).** The authoritative roadmap is now [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md). The roadmap content of this section is kept as a historical record and is not current direction.
 
 **PROPOSED.**
 - **Approach:**
@@ -659,6 +742,8 @@ These four strategies are **standing future development objectives**, not option
 ---
 
 ## 26. Long-term vision
+
+> **Roadmap superseded (2026-12-09).** The authoritative roadmap is now [`JOHANNA_ROADMAP.md`](JOHANNA_ROADMAP.md). The roadmap content of this section is kept as a historical record and is not current direction.
 
 Johanna becomes a trustworthy, evidence-driven trading co-pilot:
 - it continuously and transparently analyses the configured markets with **four validated strategies**: trend continuation, breakout and retest, range reversal, and liquidity sweep and reversal;

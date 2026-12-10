@@ -29,16 +29,21 @@ from test_shadow_evaluation import (
     setup,
 )
 
-from johanna import shadow_evaluation, shadow_intents
-from johanna.decision_journal import DecisionJournal
 from johanna.domain.execution import (
     DisabledExecutionService,
     ExecutionUnavailableError,
     OrderIntent,
 )
-from johanna.risk_engine import RISK_ENGINE_VERSION
-from johanna.shadow_evaluation import PAIRS, ShadowEvaluationService, iso_z
-from johanna.shadow_intents import LABEL, ShadowTradeIntent, build_intent, insert_intent
+from johanna.intelligence import shadow_evaluation, shadow_intents
+from johanna.intelligence.shadow_evaluation import PAIRS, ShadowEvaluationService, iso_z
+from johanna.intelligence.shadow_intents import (
+    LABEL,
+    ShadowTradeIntent,
+    build_intent,
+    insert_intent,
+)
+from johanna.persistence.decision_journal import DecisionJournal
+from johanna.risk.risk_engine import RISK_ENGINE_VERSION
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "johanna"
 RISK_APPROVED = propose(env=CANDIDATE_UNVERIFIED, costs=VERIFIED_COSTS)
@@ -165,6 +170,7 @@ def test_repeated_passes_and_a_restart_never_duplicate_an_intent(tmp_path) -> No
         risk,
         service.server_clock,
         clock=clock,
+        activation_authorised=True,
     )
     restarted.run_once()
     assert len(intent_rows(tmp_path)) == 3 and risk.calls == 3
@@ -381,9 +387,9 @@ def _imports(path: Path) -> set[str]:
 
 
 def test_shadow_intents_module_cannot_reach_execution_or_the_broker() -> None:
-    imported = _imports(SRC / "shadow_intents.py")
-    assert {i for i in imported if i.startswith("johanna")} == {"johanna.journal_store"}
-    text = (SRC / "shadow_intents.py").read_text(encoding="utf-8")
+    imported = _imports(SRC / "intelligence" / "shadow_intents.py")
+    assert {i for i in imported if i.startswith("johanna")} == {"johanna.persistence.journal_store"}
+    text = (SRC / "intelligence" / "shadow_intents.py").read_text(encoding="utf-8")
     for name in (
         "OrderIntent",
         "ExecutionService",
@@ -400,10 +406,12 @@ def test_shadow_intents_module_cannot_reach_execution_or_the_broker() -> None:
 def test_no_module_combines_shadow_intents_with_the_execution_domain() -> None:
     for path in SRC.rglob("*.py"):
         imported = _imports(path)
-        if "johanna.shadow_intents" in imported:
+        if "johanna.intelligence.shadow_intents" in imported:
             assert not {i for i in imported if i.startswith("johanna.domain")}, path.name
-            assert "johanna.trade_logbook" not in imported, path.name
-    assert "shadow_intent" not in (SRC / "trade_logbook.py").read_text(encoding="utf-8")
+            assert "johanna.execution.trade_logbook" not in imported, path.name
+    assert "shadow_intent" not in (SRC / "execution" / "trade_logbook.py").read_text(
+        encoding="utf-8"
+    )
     assert "shadow_intent" not in (SRC / "domain" / "execution.py").read_text(encoding="utf-8")
 
 

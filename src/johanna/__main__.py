@@ -8,11 +8,12 @@ import signal
 from socketserver import ThreadingMixIn
 from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, ConfigurationError
-from johanna.instance_lock import InstanceLockError
-from johanna.logging_config import configure_logging
+from johanna.backend import integration_settings
+from johanna.backend.application import JohannaApplication
+from johanna.backend.server import REPOSITORY, build_auth_service, build_wsgi_app
+from johanna.infrastructure.config import AppConfig, ConfigurationError
+from johanna.infrastructure.instance_lock import InstanceLockError
+from johanna.infrastructure.logging_config import configure_logging
 
 ACCESS_LOGGER = logging.getLogger("johanna.access")
 
@@ -42,12 +43,31 @@ class LoggingRequestHandler(WSGIRequestHandler):
         )
 
 
+def announce_setup(auth, config: AppConfig) -> None:
+    """First run: print the one-time setup code to this console only (never logged, never
+    served over HTTP). Whoever creates the first administrator must be able to see it."""
+    code = auth.setup_code()
+    if code:
+        print(
+            "\n  Johanna first-run setup: no administrator exists yet.\n"
+            f"  Open http://{config.server.host}:{config.server.port}/#setup and enter the "
+            f"one-time setup code:  {code}\n",
+            flush=True,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the Johanna backend")
     parser.add_argument("--config", help="TOML configuration file (defaults to built-in settings)")
     args = parser.parse_args(argv)
     try:
         config = AppConfig.load(args.config)
+        auth = build_auth_service(config)
+        # Switches saved in the app (Settings, administrators) override the file's integrations.
+        saved = integration_settings.IntegrationSettings(
+            integration_settings.settings_path(auth.store.path)
+        ).load()
+        config = integration_settings.apply(config, saved, base_dir=REPOSITORY)
         application = JohannaApplication(config)
     except ConfigurationError as exc:
         print(f"Johanna configuration error: {exc}")
@@ -65,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         server = make_server(
             config.server.host,
             config.server.port,
-            BackendAPI(application),
+            build_wsgi_app(application, auth),
             server_class=ExclusiveWSGIServer,
             handler_class=LoggingRequestHandler,
         )
@@ -85,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
                 "Johanna backend started",
                 extra={"host": config.server.host, "port": config.server.port},
             )
+            announce_setup(auth, config)
             server.serve_forever()
     except KeyboardInterrupt:
         logger.info("Shutdown requested")

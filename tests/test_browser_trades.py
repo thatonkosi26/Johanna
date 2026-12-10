@@ -20,9 +20,11 @@ pytestmark = [
     pytest.mark.browser,
     pytest.mark.skipif(BROWSER is None, reason="no Chromium-family browser installed"),
 ]
+# Reworded 2026-12-10: the Trading page has a manual order ticket, so the banner describes this
+# page (a record is not an order) instead of claiming Johanna never places orders.
 BANNER = (
-    "Record trades you have already executed in MT5. Johanna does not place, modify or close "
-    "orders."
+    "Record trades you have already executed in MT5. A record here is not an order: nothing is "
+    "sent to your broker from this page."
 )
 
 
@@ -85,7 +87,7 @@ def test_trade_history_records_and_shows_a_manual_trade(browser, tmp_path) -> No
         _load(browser, url, "history")
         browser.wait_for(TRADES_LOADED)
         assert _text(browser, "#trades-banner") == BANNER
-        assert _text(browser, ".page-heading h1") == "Trade History"  # redesign name
+        assert _text(browser, ".page-heading h1") == "Trade Journal"  # trader-first redesign name
         labels = browser.evaluate(
             "[...document.querySelectorAll('main button')].map(b => b.textContent.trim())"
         )

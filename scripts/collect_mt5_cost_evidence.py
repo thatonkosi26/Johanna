@@ -28,19 +28,19 @@ _FIAT_CURRENCIES = frozenset(
     "SAR SEK SGD THB TRY TWD UAH UGX USD UYU VND XOF ZAR".split()
 )
 
-from johanna.account_intelligence import (  # noqa: E402
+from johanna.integrations.live_market import MarketUnavailable, find_running_terminal  # noqa: E402
+from johanna.risk.account_intelligence import (  # noqa: E402
     VERIFIED,
     evaluate_account,
     evaluate_instrument,
 )
-from johanna.cost_evidence import (  # noqa: E402
+from johanna.risk.cost_evidence import (  # noqa: E402
     BROKER_TERM_FIELDS,
     SUPPORTED_INSTRUMENTS,
     USC_PER_USD,
     broker_terms_fingerprint,
 )
-from johanna.live_market import MarketUnavailable, find_running_terminal  # noqa: E402
-from johanna.risk_engine import pair_legs  # noqa: E402
+from johanna.risk.risk_engine import pair_legs  # noqa: E402
 
 # Johanna's intended research configuration (D15). Not the user's separate live account.
 EXPECTED = {

@@ -28,24 +28,28 @@ from strategy_fixtures import (
 from t6_fixtures import FRESH, trend_bars
 from test_window_validation import snapshot
 
-from johanna.analysis import strategy_breakout as br
-from johanna.analysis import strategy_range as rr
-from johanna.analysis import strategy_sweep as ls
-from johanna.analysis.decision import (
+from johanna.intelligence.analysis import strategy_breakout as br
+from johanna.intelligence.analysis import strategy_range as rr
+from johanna.intelligence.analysis import strategy_sweep as ls
+from johanna.intelligence.analysis.decision import (
     capture_analysis,
     evaluate_market_snapshot,
     evaluate_market_snapshot_with_validation,
 )
-from johanna.analysis.strategies import evaluate_strategies
-from johanna.analysis.strategy_context import classify_breach, level_before, unavailable
-from johanna.analysis.strategy_contract import STRATEGY_IDS
-from johanna.analysis.strategy_params import (
+from johanna.intelligence.analysis.strategies import evaluate_strategies
+from johanna.intelligence.analysis.strategy_context import (
+    classify_breach,
+    level_before,
+    unavailable,
+)
+from johanna.intelligence.analysis.strategy_contract import STRATEGY_IDS
+from johanna.intelligence.analysis.strategy_params import (
     DEFAULT_STRATEGY_PARAMETERS,
     PARAMETER_REGISTER,
     PARAMETER_STATUS,
     StrategyParameters,
 )
-from johanna.strategy_coordination import coordinate
+from johanna.intelligence.strategy_coordination import coordinate
 
 BANNED = ("buy", "sell", "entry", "stop_loss", "take_profit", "target", "lot", "position size")
 

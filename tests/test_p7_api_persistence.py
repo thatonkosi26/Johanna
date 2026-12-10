@@ -11,9 +11,9 @@ from test_journal_store import raw, started
 from test_p7_risk_intelligence import position
 from test_risk_api import _api, _call
 
-from johanna import journal_store as js
-from johanna.decision_cycle import DecisionCycleJournal
-from johanna.risk_engine import RISK_ENGINE_VERSION
+from johanna.intelligence.decision_cycle import DecisionCycleJournal
+from johanna.persistence import journal_store as js
+from johanna.risk.risk_engine import RISK_ENGINE_VERSION
 
 
 def test_proposal_api_exposes_cost_and_risk_intelligence(tmp_path) -> None:  # AP-1
@@ -22,7 +22,7 @@ def test_proposal_api_exposes_cost_and_risk_intelligence(tmp_path) -> None:  # A
     _, _, _, api = _api(tmp_path, fake=fake)
     status, body, text, headers = _call(api, "/api/risk/proposal", "symbol=EURUSD&timeframe=H1")
     assert status == "200 OK" and headers["Cache-Control"] == "no-store"
-    assert body["risk_engine_version"] == RISK_ENGINE_VERSION == 8
+    assert body["risk_engine_version"] == RISK_ENGINE_VERSION == 9
     for key in ("exposure", "cost_impact", "blocked_checks", "categories", "allocation"):
         assert key in body
     assert body["exposure"]["correlated_group"]["members"][0]["membership"] == "correlated"

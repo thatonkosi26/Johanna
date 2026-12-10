@@ -3,54 +3,58 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="dark light">
+    <meta name="color-scheme" content="dark">
     <meta name="theme-color" content="#090B09">
-    <title>Johanna — Trading Intelligence Platform</title>
-    <link rel="stylesheet" href="/assets/styles.css">
+    <title>Johanna — Trading Intelligence</title>
+    <link rel="stylesheet" href="/assets/styles/tokens.css">
+    <link rel="stylesheet" href="/assets/styles/base.css">
+    <link rel="stylesheet" href="/assets/styles/pages.css">
+    <link rel="stylesheet" href="/assets/styles/components.css">
+    <link rel="stylesheet" href="/assets/styles/shell.css">
+    <link rel="stylesheet" href="/assets/styles/public.css">
+    <link rel="stylesheet" href="/assets/styles/workspace.css">
     <script type="module" src="/assets/app.js"></script>
   </head>
-  <body>
-    <div id="public-root" hidden></div>
+  <body data-role="">
     <a class="skip-link" href="#main-content">Skip to main content</a>
-    <div class="app-shell" id="app-shell">
-      <aside class="sidebar" id="sidebar">
-        <a class="brand" href="#overview" aria-label="Johanna overview">
-          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span><strong>JOHANNA</strong><small>TRADING INTELLIGENCE</small></span>
+    <div id="boot-screen" class="boot-screen" role="status"><span class="loader"></span><span>Starting Johanna</span></div>
+    <div id="public-root" hidden></div>
+    <div class="app-shell" id="app-shell" hidden>
+      <header class="topbar">
+        <a class="brand-lockup" href="#overview" data-home-link aria-label="Johanna home">
+          <span class="brand-glyph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-7"/></svg></span>
+          <span class="brand-words"><strong>Johanna</strong><small>Trading intelligence</small></span>
         </a>
-        <div class="workspace-label">WORKSPACE</div>
-        <nav id="primary-nav" aria-label="Main navigation"></nav>
-        <button class="nav-collapse" id="nav-collapse" type="button" aria-controls="sidebar" aria-expanded="true" title="Collapse navigation">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse</span>
-        </button>
-        <div class="sidebar-bottom">
-          <div class="terminal-state"><span class="state-dot" id="sidebar-dot"></span><span id="sidebar-state">Connecting to backend</span></div>
-          <div class="sidebar-version">LOCAL · MANUAL ONLY <span>·</span> 0.1.0</div>
-        </div>
-      </aside>
-
-      <div class="main-column">
-        <header class="topbar">
-          <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation" aria-expanded="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <div class="top-status" id="top-status" aria-live="polite"></div>
+        <div class="topbar-right">
+          <button class="mode-button" id="autonomy-button" type="button" data-mode="MANUAL" aria-haspopup="dialog" title="Operating mode"><span class="sr-only">Operating mode: </span><span class="mode-label" id="mode-label">MANUAL</span></button>
+          <button class="emergency-button" id="emergency-button" type="button" title="Emergency stop: stop the agent immediately"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Stop</span></button>
+          <button class="icon-button settings-shortcut" type="button" data-page="settings" aria-label="Open settings" title="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
           </button>
-          <div class="topbar-brand"><span class="mini-mark">J</span><span>Johanna</span></div>
-          <div class="top-status" id="top-status" aria-live="polite"></div>
-          <div class="topbar-right">
-            <span class="mode-label" id="mode-label">MANUAL</span>
-            <button class="logout-button" id="logout-button" type="button">Sign out</button>
-            <button class="icon-button settings-shortcut" data-page="settings" aria-label="Open settings" title="Settings">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3H3.8a1.8 1.8 0 0 1 0-3.6H4a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 0 1 3.6 0V2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 0 1 0 3.6H20a1.8 1.8 0 0 0-.6 3Z" transform="translate(0 1.4) scale(.92)"/></svg>
+          <div class="profile">
+            <button class="profile-button" id="profile-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-menu">
+              <span class="avatar" aria-hidden="true">J</span>
+              <span class="who"><span class="profile-name">—</span><small class="profile-role">—</small></span>
             </button>
+            <div class="popover" id="profile-menu" role="menu" hidden>
+              <div class="menu-head"><strong class="profile-menu-name">—</strong><small class="profile-menu-user">—</small></div>
+              <button class="menu-item" type="button" role="menuitem" data-page="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>Profile &amp; security</span></button>
+              <button class="menu-item" type="button" role="menuitem" data-workspace-switch="admin" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg><span>Open Admin workspace</span></button>
+              <button class="menu-item danger" type="button" role="menuitem" id="logout-button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3"/></svg><span>Sign out</span></button>
+            </div>
           </div>
-        </header>
-
-        <main id="main-content" tabindex="-1">
-          <div class="loading-screen"><span class="loader"></span><span>Loading workstation state</span></div>
-        </main>
-        <footer class="app-footer"><span>JOHANNA TRADING INTELLIGENCE</span><span id="footer-clock">—</span><span>DATA FROM CONNECTED PROVIDERS</span></footer>
+        </div>
+      </header>
+      <div class="admin-band" id="admin-band" hidden><span>Admin workspace</span> Changes here affect every account on this installation.</div>
+      <main id="main-content" tabindex="-1">
+        <div class="loading-screen"><span class="loader"></span><span>Loading workstation state</span></div>
+      </main>
+      <div class="j-sheet" id="workspace-sheet" role="dialog" aria-modal="false" aria-label="All pages" data-open="false" hidden>
+        <div class="sheet-head"><strong>All pages</strong><small>Alt+1–6 · Esc closes</small></div>
+        <nav id="primary-nav" aria-label="All pages"></nav>
       </div>
-      <div class="mobile-scrim" id="mobile-scrim"></div>
+      <nav class="j-navbar" id="navbar" aria-label="Main navigation"></nav>
       <div id="drawer-root"></div>
     </div>
   </body>

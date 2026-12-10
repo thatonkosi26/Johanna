@@ -20,6 +20,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import weakref
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -148,6 +149,16 @@ _MAX_REPORTED_FAILURES = 10
 _MAX_TRACKED_FAILURES = 200
 
 
+# D1 browser-failure policy: the live harness browsers, so a failed test's network evidence can
+# be recorded (``browser_failure_policy``). Weak references: registration never keeps a browser
+# alive and changes nothing about how it runs.
+_LIVE: weakref.WeakSet[Browser] = weakref.WeakSet()
+
+
+def live_browsers() -> list[Browser]:
+    return list(_LIVE)
+
+
 class Browser:
     """One headless browser with one page, controlled synchronously over CDP.
 
@@ -161,6 +172,7 @@ class Browser:
 
     def __init__(self, executable: str) -> None:
         self._init_network_diagnostics()
+        _LIVE.add(self)
         self._profile = tempfile.mkdtemp(prefix="johanna-browser-")
         self._process = subprocess.Popen(
             [
@@ -213,6 +225,7 @@ class Browser:
         self._request_urls: dict[str, str] = {}
         self._request_loaders: dict[str, str] = {}
         self._network_failures: list[dict[str, Any]] = []
+        self._transport_errors: list[dict[str, Any]] = []
         self._navigation: dict[str, Any] | None = None
 
     def _observe_event(self, message: dict[str, Any]) -> None:
@@ -246,6 +259,7 @@ class Browser:
                         "after_navigation_s": (
                             round(time.monotonic() - started, 3) if started else None
                         ),
+                        "monotonic": time.monotonic(),
                     }
                 )
                 del self._network_failures[:-_MAX_TRACKED_FAILURES]
@@ -265,6 +279,31 @@ class Browser:
             if f.get("loader_id") == loader
             or (f.get("loader_id") is None and f["after_navigation_s"] is not None)
         ]
+
+    def network_failures_since(self, since: float) -> list[dict[str, Any]]:
+        """Every recorded failed request observed at or after ``since`` (``time.monotonic``),
+        whatever navigation it belongs to (D1 policy: evidence from one test's run window)."""
+        return [f for f in self._network_failures if f.get("monotonic", -1.0) >= since]
+
+    def transport_errors_since(self, since: float) -> list[dict[str, Any]]:
+        """Socket errors raised on this harness's own DevTools connection at or after
+        ``since``, recorded where they were caught (structured: exception type, errno)."""
+        return [e for e in self._transport_errors if e["monotonic"] >= since]
+
+    def _record_transport_error(self, method: str, exc: OSError) -> None:
+        try:
+            self._transport_errors.append(
+                {
+                    "exception": type(exc).__name__,
+                    "errno": exc.errno,
+                    "winerror": getattr(exc, "winerror", None),
+                    "cdp_method": method,
+                    "monotonic": time.monotonic(),
+                }
+            )
+            del self._transport_errors[:-_MAX_TRACKED_FAILURES]
+        except Exception:  # noqa: BLE001 - diagnostics must never alter test behaviour
+            pass
 
     def network_diagnostic(self) -> str:
         nav = self._navigation or {}
@@ -298,9 +337,18 @@ class Browser:
     def send(self, method: str, **params: Any) -> dict[str, Any]:
         self._next_id += 1
         message_id = self._next_id
-        self._ws.send(json.dumps({"id": message_id, "method": method, "params": params}))
+        try:
+            self._ws.send(json.dumps({"id": message_id, "method": method, "params": params}))
+        except OSError as exc:  # recorded, then re-raised unchanged
+            self._record_transport_error(method, exc)
+            raise
         while True:
-            message = json.loads(self._ws.recv())
+            try:
+                raw = self._ws.recv()
+            except OSError as exc:  # recorded, then re-raised unchanged
+                self._record_transport_error(method, exc)
+                raise
+            message = json.loads(raw)
             if message.get("id") == message_id:
                 if "error" in message:
                     raise RuntimeError(f"{method} failed: {message['error']}")
@@ -370,6 +418,7 @@ class Browser:
         )
 
     def close(self) -> None:
+        _LIVE.discard(self)
         try:
             if hasattr(self, "_ws"):
                 try:

@@ -15,10 +15,10 @@ import pytest
 from risk_fixtures import BUY_LEVEL, PRODUCTION_COSTS, envelope, propose
 from test_journal_store import Acl, raw, started
 
-from johanna import journal_store as js
-from johanna.decision_journal import DecisionJournal
-from johanna.journal_store import DB_NAME, KEY_NAME, validate_pair
-from johanna.trade_logbook import TradeLogbook
+from johanna.execution.trade_logbook import TradeLogbook
+from johanna.persistence import journal_store as js
+from johanna.persistence.decision_journal import DecisionJournal
+from johanna.persistence.journal_store import DB_NAME, KEY_NAME, validate_pair
 
 NOW = datetime(2026, 11, 17, 12, 0, tzinfo=UTC)
 V2 = js.MIGRATIONS[:2]
