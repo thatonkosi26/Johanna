@@ -13,6 +13,10 @@ dependencies = ["pyarrow>=16", "tzdata>=2024.1"]
 
 [project.optional-dependencies]
 dev = [
+    # The M15 diagnostic tests build NumPy structured arrays: the type MetaTrader5's
+    # copy_rates_* functions really return. MetaTrader5 pulls NumPy in at runtime, but the
+    # tests must also run where the MT5 extra is not installed (CI, Python 3.13).
+    "numpy>=1.26",
     "pre-commit>=3.7,<5",
     "pytest>=8,<9",
     "ruff>=0.6,<1",
@@ -23,7 +27,8 @@ mt5 = ["MetaTrader5>=5.0.45; platform_system == 'Windows'"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-johanna = ["web/*.html", "web/*.css", "web/*.js"]
+# The frontend is served from these folders (backend/api.py allowlist); all must ship.
+johanna = ["web/*.html", "web/*.js", "web/*/*.js", "web/styles/*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -16,16 +16,16 @@ from pathlib import Path
 
 import pytest
 
-import johanna.collectors as collectors
-from johanna.application import JohannaApplication
-from johanna.collectors import (
+import johanna.integrations.collectors as collectors
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.collectors import (
     CollectorBusyError,
     CollectorConfig,
     CollectorConfigError,
     SourceLock,
     run_configured_source,
 )
-from johanna.config import AppConfig, StorageConfig
 
 
 def _write_config(tmp_path: Path, *, mt5_enabled: bool = True) -> Path:
@@ -174,7 +174,7 @@ def test_lock_held_by_killed_process_is_recovered(tmp_path) -> None:
             sys.executable,
             "-c",
             "import sys, time\n"
-            "from johanna.collectors import SourceLock\n"
+            "from johanna.integrations.collectors import SourceLock\n"
             "lock = SourceLock(sys.argv[1], 'mt5')\n"  # keep a reference: GC would release
             "lock.acquire()\n"
             "print('locked', flush=True)\n"

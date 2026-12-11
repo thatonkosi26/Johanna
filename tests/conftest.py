@@ -13,7 +13,15 @@ from __future__ import annotations
 
 import pytest
 
-import johanna.live_market as live_market
+# D1 (2026-12-08): failed browser tests are recorded with their network-layer evidence for
+# individual re-run and classification (scripts/classify_browser_failures.py). The hook only
+# records; it never retries a test or changes its outcome.
+from browser_failure_policy import (  # noqa: F401
+    pytest_runtest_makereport,
+    pytest_runtest_setup,
+)
+
+import johanna.integrations.live_market as live_market
 
 
 class _NoTerminalRunner:
@@ -30,6 +38,18 @@ def _no_terminal(*args, **kwargs):
     raise live_market.MarketUnavailable(
         "terminal_not_running", "The MetaTrader 5 terminal is not running (test isolation)."
     )
+
+
+@pytest.fixture(autouse=True)
+def _never_touch_the_canonical_replay_registry(monkeypatch, tmp_path_factory):
+    """Replay registrations and claims live only in ``CANONICAL_REGISTRY`` (under the user's
+    home). Every test gets its own isolated, initially absent location instead, so no test can
+    ever create or read a real registration. Tests that need a registry create this directory.
+    (In-process only: the command line has no override.)"""
+    import johanna.persistence.replay_registry as replay_registry
+
+    isolated = tmp_path_factory.mktemp("canonical") / "replay_registry"
+    monkeypatch.setattr(replay_registry, "CANONICAL_REGISTRY", isolated)
 
 
 @pytest.fixture(autouse=True)

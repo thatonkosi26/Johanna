@@ -16,9 +16,9 @@ terminal_path = "C:/Program Files/MetaTrader 5/terminal64.exe"
 
 [calendar]
 # Set enabled=true only when you want to collect/cache calendar snapshots.
-enabled = false
+enabled = true
 # The Forex Factory provider requires written permission for retrieval/cache.
-authorized_for_local_cache = false
+authorized_for_local_cache = true
 poll_seconds = 900
 max_age_hours = 6
 min_fetch_interval_hours = 6

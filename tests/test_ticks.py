@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from johanna.ticks import TICK_SCHEMA, TickParquetStore, validate_tick
+from johanna.integrations.ticks import TICK_SCHEMA, TickParquetStore, validate_tick
 
 TICK_TIME = datetime(2025, 1, 2, 12, 0, tzinfo=UTC)
 
@@ -50,7 +50,7 @@ def test_tick_validation_rejects_naive_time_bad_spread_and_source_mismatch():
 
 
 def test_tick_store_recovers_after_interrupted_partition_write(tmp_path, monkeypatch):
-    import johanna.ticks as tick_module
+    import johanna.integrations.ticks as tick_module
 
     store = TickParquetStore(tmp_path / "ticks")
     jan = _tick()

@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 import johanna.domain as domain
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
+from johanna.backend.application import JohannaApplication
+from johanna.backend.services import Service
 from johanna.domain import ServiceNotImplementedError
 from johanna.domain.execution import (
     DisabledExecutionService,
@@ -29,7 +29,7 @@ from johanna.domain.news import NewsService, UnimplementedNewsService
 from johanna.domain.risk import RiskService, UnimplementedRiskService
 from johanna.domain.rules import RulesService, UnimplementedRulesService
 from johanna.domain.signals import Signal, SignalService, UnimplementedSignalService
-from johanna.services import Service
+from johanna.infrastructure.config import AppConfig, StorageConfig
 
 NOW = datetime(2026, 11, 11, tzinfo=UTC)
 INTENT = OrderIntent(
@@ -93,7 +93,13 @@ def test_application_registers_contract_stubs(tmp_path) -> None:
 
 
 def test_domain_package_imports_no_broker_or_provider_code() -> None:
-    forbidden = ("MetaTrader5", "johanna.adapters", "johanna.collectors", "urllib", "http")
+    forbidden = (
+        "MetaTrader5",
+        "johanna.integrations.adapters",
+        "johanna.integrations.collectors",
+        "urllib",
+        "http",
+    )
     package = Path(domain.__file__).parent
     for path in package.glob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))

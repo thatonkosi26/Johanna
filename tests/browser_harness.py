@@ -17,9 +17,11 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
+import weakref
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -29,6 +31,15 @@ _WINDOWS_CANDIDATES = (
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+)
+# GitHub's Ubuntu 24.04 runners restrict unprivileged user namespaces (AppArmor), so Chrome
+# cannot start its sandbox there and exits before DevTools is reachable. On Linux CI only, the
+# test browser runs unsandboxed and without /dev/shm (small in containers). It only ever loads
+# the local test server; Windows and local runs are unchanged.
+_LINUX_CI_FLAGS = (
+    ("--no-sandbox", "--disable-dev-shm-usage")
+    if sys.platform.startswith("linux") and os.environ.get("CI")
+    else ()
 )
 _PATH_CANDIDATES = (
     "google-chrome",
@@ -132,10 +143,46 @@ class _WebSocket:
             pass
 
 
+def _read_devtools_port(port_file: Path) -> int | None:
+    """The DevTools port from Chrome's ``DevToolsActivePort`` file, or ``None`` while the file
+    is missing, still locked by Chrome (``PermissionError`` on Windows) or not fully written."""
+    try:
+        text = port_file.read_text()
+    except (FileNotFoundError, PermissionError):
+        return None
+    first = text.split()[0] if text.split() else ""
+    return int(first) if first.isdigit() and int(first) > 0 else None
+
+
+_MAX_TRACKED_REQUESTS = 2000
+_MAX_REPORTED_FAILURES = 10
+_MAX_TRACKED_FAILURES = 200
+
+
+# D1 browser-failure policy: the live harness browsers, so a failed test's network evidence can
+# be recorded (``browser_failure_policy``). Weak references: registration never keeps a browser
+# alive and changes nothing about how it runs.
+_LIVE: weakref.WeakSet[Browser] = weakref.WeakSet()
+
+
+def live_browsers() -> list[Browser]:
+    return list(_LIVE)
+
+
 class Browser:
-    """One headless browser with one page, controlled synchronously over CDP."""
+    """One headless browser with one page, controlled synchronously over CDP.
+
+    Network diagnostics (passive): the CDP ``Network`` domain is enabled, and the events that
+    already arrive on the single CDP connection (``send`` reads past them while waiting for its
+    reply) are inspected before being discarded. ``Network.requestWillBeSent`` maps request IDs
+    to URLs; ``Network.loadingFailed`` is recorded per navigation, matched by the ``loaderId``
+    that ``Page.navigate`` returns, so a previous page's late requests are not attributed to the
+    new one. A ``wait_for`` timeout appends these failures (or "none observed") to its message.
+    Nothing is retried, reloaded or reclassified, and no timeout changes."""
 
     def __init__(self, executable: str) -> None:
+        self._init_network_diagnostics()
+        _LIVE.add(self)
         self._profile = tempfile.mkdtemp(prefix="johanna-browser-")
         self._process = subprocess.Popen(
             [
@@ -145,8 +192,13 @@ class Browser:
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--disable-extensions",
+                # Current Chromium builds reject the harness's local CDP WebSocket origin
+                # unless it is explicitly allowed. This enables the test driver only; it
+                # does not disable browser security or alter application requests.
+                "--remote-allow-origins=*",
                 "--remote-debugging-port=0",
                 f"--user-data-dir={self._profile}",
+                *_LINUX_CI_FLAGS,
                 "about:blank",
             ],
             stdout=subprocess.DEVNULL,
@@ -154,12 +206,18 @@ class Browser:
         )
         port_file = Path(self._profile) / "DevToolsActivePort"
         deadline = time.monotonic() + 30
-        while not port_file.is_file() or not port_file.read_text().strip():
+        # Chrome creates the file before it has finished writing it and, on Windows, may still
+        # hold it open exclusively: a locked or incomplete file counts as "not ready yet". The
+        # same 30 s deadline and 50 ms interval bound the wait; any other failure is raised.
+        port = None
+        while port is None:
+            port = _read_devtools_port(port_file)
+            if port is not None:
+                break
             if time.monotonic() > deadline or self._process.poll() is not None:
                 self.close()
                 raise RuntimeError("Browser did not expose a DevTools port")
             time.sleep(0.05)
-        port = int(port_file.read_text().split()[0])
         targets: list[dict[str, Any]] = []
         while not targets:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=10) as r:
@@ -170,18 +228,144 @@ class Browser:
         self._next_id = 0
         self.send("Page.enable")
         self.send("Runtime.enable")
+        self.send("Network.enable")
         self.set_viewport(1600, 1000)
+
+    # ---- passive network diagnostics -----------------------------------------------------
+    def _init_network_diagnostics(self) -> None:
+        self._request_urls: dict[str, str] = {}
+        self._request_loaders: dict[str, str] = {}
+        self._network_failures: list[dict[str, Any]] = []
+        self._transport_errors: list[dict[str, Any]] = []
+        self._navigation: dict[str, Any] | None = None
+
+    def _observe_event(self, message: dict[str, Any]) -> None:
+        """Record network events; never raises, so it cannot change any test's outcome."""
+        try:
+            method = message.get("method")
+            params = message.get("params") or {}
+            if method == "Network.requestWillBeSent":
+                request_id = params.get("requestId")
+                if request_id is None:
+                    return
+                if len(self._request_urls) >= _MAX_TRACKED_REQUESTS:
+                    oldest = next(iter(self._request_urls))
+                    self._request_urls.pop(oldest, None)
+                    self._request_loaders.pop(oldest, None)
+                self._request_urls[request_id] = (params.get("request") or {}).get("url")
+                if params.get("loaderId"):
+                    self._request_loaders[request_id] = params["loaderId"]
+            elif method == "Network.loadingFailed":
+                request_id = params.get("requestId")
+                started = (self._navigation or {}).get("started")
+                self._network_failures.append(
+                    {
+                        "request_id": request_id,
+                        "url": self._request_urls.get(request_id),
+                        "loader_id": self._request_loaders.get(request_id),
+                        "error": params.get("errorText"),
+                        "type": params.get("type"),
+                        "canceled": params.get("canceled"),
+                        "timestamp": params.get("timestamp"),
+                        "after_navigation_s": (
+                            round(time.monotonic() - started, 3) if started else None
+                        ),
+                        "monotonic": time.monotonic(),
+                    }
+                )
+                del self._network_failures[:-_MAX_TRACKED_FAILURES]
+        except Exception:  # noqa: BLE001 - diagnostics must never alter test behaviour
+            pass
+
+    def network_failures(self) -> list[dict[str, Any]]:
+        """Failed requests of the current navigation (all failures when its loader is unknown)."""
+        loader = (self._navigation or {}).get("loader_id")
+        if self._navigation is None:
+            return list(self._network_failures)
+        if loader is None:
+            return [f for f in self._network_failures if f["after_navigation_s"] is not None]
+        return [
+            f
+            for f in self._network_failures
+            if f.get("loader_id") == loader
+            or (f.get("loader_id") is None and f["after_navigation_s"] is not None)
+        ]
+
+    def network_failures_since(self, since: float) -> list[dict[str, Any]]:
+        """Every recorded failed request observed at or after ``since`` (``time.monotonic``),
+        whatever navigation it belongs to (D1 policy: evidence from one test's run window)."""
+        return [f for f in self._network_failures if f.get("monotonic", -1.0) >= since]
+
+    def transport_errors_since(self, since: float) -> list[dict[str, Any]]:
+        """Socket errors raised on this harness's own DevTools connection at or after
+        ``since``, recorded where they were caught (structured: exception type, errno)."""
+        return [e for e in self._transport_errors if e["monotonic"] >= since]
+
+    def _record_transport_error(self, method: str, exc: OSError) -> None:
+        try:
+            self._transport_errors.append(
+                {
+                    "exception": type(exc).__name__,
+                    "errno": exc.errno,
+                    "winerror": getattr(exc, "winerror", None),
+                    "cdp_method": method,
+                    "monotonic": time.monotonic(),
+                }
+            )
+            del self._transport_errors[:-_MAX_TRACKED_FAILURES]
+        except Exception:  # noqa: BLE001 - diagnostics must never alter test behaviour
+            pass
+
+    def network_diagnostic(self) -> str:
+        nav = self._navigation or {}
+        where = f" for {nav['url']}" if nav.get("url") else ""
+        failures = self.network_failures()
+        lines = []
+        if nav.get("error"):
+            lines.append(f"  navigation error: {nav['error']}")
+        if not failures:
+            lines.append(f"  network: no failed requests observed{where}")
+            return "\n".join(lines)
+        lines.append(f"  network: {len(failures)} failed request(s){where}:")
+        for failure in failures[:_MAX_REPORTED_FAILURES]:
+            extras = [
+                f"type={failure['type']}" if failure.get("type") else None,
+                f"+{failure['after_navigation_s']}s"
+                if failure.get("after_navigation_s") is not None
+                else None,
+                "canceled" if failure.get("canceled") else None,
+                f"requestId={failure['request_id']}" if failure.get("request_id") else None,
+            ]
+            detail = ", ".join(e for e in extras if e)
+            lines.append(
+                f"    {failure.get('error') or '<no errorText>'} "
+                f"{failure.get('url') or '<url unknown>'}" + (f" ({detail})" if detail else "")
+            )
+        if len(failures) > _MAX_REPORTED_FAILURES:
+            lines.append(f"    ... {len(failures) - _MAX_REPORTED_FAILURES} more")
+        return "\n".join(lines)
 
     def send(self, method: str, **params: Any) -> dict[str, Any]:
         self._next_id += 1
         message_id = self._next_id
-        self._ws.send(json.dumps({"id": message_id, "method": method, "params": params}))
+        try:
+            self._ws.send(json.dumps({"id": message_id, "method": method, "params": params}))
+        except OSError as exc:  # recorded, then re-raised unchanged
+            self._record_transport_error(method, exc)
+            raise
         while True:
-            message = json.loads(self._ws.recv())
+            try:
+                raw = self._ws.recv()
+            except OSError as exc:  # recorded, then re-raised unchanged
+                self._record_transport_error(method, exc)
+                raise
+            message = json.loads(raw)
             if message.get("id") == message_id:
                 if "error" in message:
                     raise RuntimeError(f"{method} failed: {message['error']}")
                 return message.get("result", {})
+            if "method" in message:
+                self._observe_event(message)
 
     def evaluate(self, expression: str) -> Any:
         result = self.send(
@@ -203,10 +387,16 @@ class Browser:
             if last:
                 return last
             time.sleep(0.05)
-        raise AssertionError(f"Timed out waiting for: {expression} (last={last!r})")
+        raise AssertionError(
+            f"Timed out waiting for: {expression} (last={last!r})\n{self.network_diagnostic()}"
+        )
 
     def open(self, url: str) -> None:
-        self.send("Page.navigate", url=url)
+        self._network_failures.clear()
+        self._navigation = {"url": url, "started": time.monotonic(), "loader_id": None}
+        result = self.send("Page.navigate", url=url)
+        self._navigation["loader_id"] = result.get("loaderId")
+        self._navigation["error"] = result.get("errorText")
         self.wait_for("document.readyState === 'complete'")
 
     def set_viewport(self, width: int, height: int, *, mobile: bool = False) -> None:
@@ -239,6 +429,7 @@ class Browser:
         )
 
     def close(self) -> None:
+        _LIVE.discard(self)
         try:
             if hasattr(self, "_ws"):
                 try:

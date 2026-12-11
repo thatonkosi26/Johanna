@@ -7,11 +7,11 @@ from dataclasses import replace
 
 import pytest
 
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, ConfigurationError, StorageConfig
-from johanna.persistence import ApplicationStore
-from johanna.services import BackgroundService, ServiceManager
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.backend.services import BackgroundService, ServiceManager
+from johanna.infrastructure.config import AppConfig, ConfigurationError, StorageConfig
+from johanna.persistence.app_store import ApplicationStore
 
 
 def _config(data_dir) -> AppConfig:
@@ -70,6 +70,7 @@ def test_application_initializes_domain_services_and_disables_execution(tmp_path
         "risk_management",
         "broker_execution",
         "persistence",
+        "trading_journal",
     }
     # market_data is now a real service over stored bars. With no collectors_config there
     # is no monitoring worker, so it serves stored data ("idle") and says monitoring is

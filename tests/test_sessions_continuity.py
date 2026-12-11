@@ -12,7 +12,7 @@ from datetime import UTC, datetime, time, timedelta
 
 import pytest
 
-from johanna.analysis.continuity import (
+from johanna.intelligence.analysis.continuity import (
     ANALYTICAL_EXCLUSION,
     CONFIGURED_CLOSURE,
     EXPECTED_NO_TICK,
@@ -21,7 +21,7 @@ from johanna.analysis.continuity import (
     UNKNOWN,
     analyse_continuity,
 )
-from johanna.analysis.sessions import (
+from johanna.intelligence.analysis.sessions import (
     EXNESS_T0_PROVISIONAL,
     SessionConfig,
     closures_overlapping,

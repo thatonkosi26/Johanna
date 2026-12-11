@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from johanna.adapters.fred import FREDAdapter, FREDError, _HTTPResponse
+from johanna.integrations.adapters.fred import FREDAdapter, FREDError, _HTTPResponse
 
 
 def _responses() -> list[_HTTPResponse]:

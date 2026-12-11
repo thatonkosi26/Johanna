@@ -6,8 +6,8 @@ from pathlib import Path
 
 from fake_mt5 import FakeMT5
 
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.live_market import MT5Session
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import MT5Session
 
 
 def make_fake_session(spin_seconds: float = 0.0) -> MT5Session:

@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from johanna.analysis.structure import cluster_levels, find_swings, support_resistance
-from johanna.analysis.volatility import classify, percentile_rank, volatility_regime
+from johanna.intelligence.analysis.structure import cluster_levels, find_swings, support_resistance
+from johanna.intelligence.analysis.volatility import classify, percentile_rank, volatility_regime
 
 T0 = datetime(2026, 11, 10, 0, 0, tzinfo=UTC)
 

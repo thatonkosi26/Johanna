@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from johanna.time import (
+from johanna.infrastructure.time import (
     AmbiguousLocalTimeError,
     BarTimestampConvention,
     NonexistentLocalTimeError,

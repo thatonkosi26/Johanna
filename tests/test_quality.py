@@ -6,8 +6,8 @@ from datetime import UTC, datetime, timedelta
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from johanna.market_data import BAR_SCHEMA
-from johanna.quality import build_quality_report, render_report
+from johanna.persistence.market_data import BAR_SCHEMA
+from johanna.persistence.quality import build_quality_report, render_report
 
 T0 = datetime(2025, 1, 6, 10, tzinfo=UTC)
 

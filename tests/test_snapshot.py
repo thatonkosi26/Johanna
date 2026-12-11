@@ -18,8 +18,12 @@ from pathlib import Path
 import pytest
 from fake_mt5 import READ_ONLY_CALLS, FakeMT5
 
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.analysis.snapshot import (
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService, MarketUnavailable
+from johanna.intelligence.analysis.snapshot import (
     LIVE,
     PROVISIONAL,
     REFUSED,
@@ -28,14 +32,12 @@ from johanna.analysis.snapshot import (
     clock_from_tick,
     evaluate_snapshot,
 )
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.live_market import LiveMarketService, MarketUnavailable
-from johanna.market_data import ParquetBarStore
+from johanna.persistence.market_data import ParquetBarStore
 
 BASE = datetime(2026, 11, 11, 10, 31, 30, tzinfo=UTC)  # in the past: no "future" refusals
-ANALYSIS_PACKAGE = Path(__file__).resolve().parents[1] / "src" / "johanna" / "analysis"
+ANALYSIS_PACKAGE = (
+    Path(__file__).resolve().parents[1] / "src" / "johanna" / "intelligence" / "analysis"
+)
 
 
 class SteppingClock:
@@ -531,9 +533,9 @@ def test_bars_response_gains_provenance_fields_additively() -> None:
 def test_analysis_package_imports_no_broker_provider_or_network_code() -> None:
     forbidden = (
         "MetaTrader5",
-        "johanna.adapters",
-        "johanna.collectors",
-        "johanna.live_market",
+        "johanna.integrations.adapters",
+        "johanna.integrations.collectors",
+        "johanna.integrations.live_market",
         "urllib",
         "http",
         "socket",

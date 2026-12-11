@@ -1,0 +1,9 @@
+/* The sandboxed TradingView chart frame (display only). Johanna's charcoal background so the
+   frame never flashes white while the widget loads. */
+html, body { height: 100%; margin: 0; background: #090b09; color: #a0a49a; font: 12px Inter, "Segoe UI", Roboto, Arial, sans-serif; overflow: hidden; }
+.tradingview-widget-container { height: 100%; width: 100%; display: flex; flex-direction: column; }
+.tradingview-widget-container__widget { flex: 1 1 auto; min-height: 0; width: 100%; }
+.tradingview-widget-container iframe { flex: 1 1 auto; min-height: 0; }
+/* The TradingView attribution is Johanna's caption link directly under the frame (one working
+   link, opened without an opener). It is not repeated inside the frame, where a link could not
+   open: the sandbox allows no popups. */

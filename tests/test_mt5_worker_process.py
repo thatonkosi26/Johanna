@@ -19,7 +19,7 @@ from fake_mt5_session import (
     make_offline_session,
 )
 
-from johanna.live_market import MarketUnavailable, ProcessSessionRunner
+from johanna.integrations.live_market import MarketUnavailable, ProcessSessionRunner
 
 
 @pytest.fixture

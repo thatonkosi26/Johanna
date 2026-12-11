@@ -1,0 +1,34 @@
+# Johanna runtime configuration (R-Phase 4/5, 2026-12-04).
+# Mirrors the built-in defaults exactly, except the two calendar flags the user authorised:
+# calendar runtime configuration and provider calls through the existing authorised
+# adapter/cache (ForexFactoryWeeklyJsonProvider + CachedEconomicCalendar, 6 h cache).
+# NOT ACTIVE until the backend is started with `--config johanna.toml`; the running backend
+# uses built-in settings and was not restarted. Execution can never be enabled here.
+
+[server]
+host = "127.0.0.1"
+port = 8765
+
+[storage]
+data_dir = "data"
+
+[application]
+log_level = "INFO"
+
+[integrations]
+market_data_provider = "mt5"
+calendar_enabled = true
+forex_factory_authorized = true
+news_enabled = true
+news_sources = ["fed-press", "ecb-press", "boe-news", "boj-whatsnew"]
+# Gemini is switched on in the app (Settings > News, calendar and AI), which overrides
+# this file; the shipped file keeps it off (tests/test_gemini_ai.py).
+gemini_enabled = false
+execution_enabled = false
+collectors_config = "collectors.calendar.toml"
+
+[shadow]
+# Owner decision R-14 (2026-12-11): lifts the RD-12 lock so you can switch shadow
+# evaluation on in the app (Research > Shadow). Paper scoring only; it never places orders.
+# The scheduler stays off until you turn it on there.
+activation_authorised = true

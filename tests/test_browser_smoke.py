@@ -11,49 +11,86 @@ from __future__ import annotations
 
 import contextlib
 import json
+import select
+import socket
 import threading
 import time
+import warnings
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from wsgiref.simple_server import WSGIRequestHandler
+from http.server import BaseHTTPRequestHandler
+from wsgiref.simple_server import ServerHandler, WSGIRequestHandler
 
 import pytest
+from auth_fixtures import ADMIN_PASSWORD, ADMIN_USERNAME, bootstrap_admin, make_auth
 from browser_harness import Browser, find_browser
 from fake_mt5 import READ_ONLY_CALLS, FakeMT5
 
 from johanna.__main__ import ExclusiveWSGIServer
-from johanna.adapters.economic_calendar import (
+from johanna.backend.application import JohannaApplication
+from johanna.backend.data_services import week_start_utc
+from johanna.backend.server import build_wsgi_app
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.economic_calendar import (
     CalendarSnapshot,
     Freshness,
     WeeklySnapshotCache,
     normalize_event,
 )
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.data_services import week_start_utc
-from johanna.live_market import LiveMarketService
-from johanna.market_data import ParquetBarStore
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import LiveMarketService
+from johanna.persistence.market_data import ParquetBarStore
 
 BROWSER = find_browser()
 pytestmark = [
     pytest.mark.browser,
     pytest.mark.skipif(BROWSER is None, reason="no Chromium-family browser installed"),
 ]
+# B7.2 navigation: eight sections; every page keeps its id and appears in #primary-nav.
+# UI/UX redesign (2026-12-01): every page id kept; headings renamed to the eight-destination
+# information architecture; the new pages (Strategies, Configuration sections) added.
 NAV = {
-    "overview": "Overview",
-    "charts": "Charts",
-    "markets": "Markets",
+    "overview": "Home",  # trader-first redesign (2026-12-09)
+    "charts": "Chart",
+    "markets": "Watchlist",
     "calendar": "Economic Calendar",
-    "news": "News",
-    "signals": "Trading Signals",
-    "rules": "Trading Rules",
-    "risk": "Risk Management",
+    "risk": "Risk Proposals",  # admin workspace since 2026-12-09
+    "signals": "Decision Log",
     "positions": "Positions",
-    "history": "Trade History",
-    "analytics": "Analytics",
-    "settings": "Settings",
+    "account": "Account & Instruments",
+    "history": "Trade Journal",
+    "strategies": "Strategies",
+    "analytics": "Shadow Research",  # desktop transformation: Admin -> Research
+    "configuration": "Trading Profile",
+    "config-risk": "Risk Management",
+    "config-sessions": "Trading Sessions",
+    "config-management": "Trade Management",
+    "config-restrictions": "Restrictions & Preferences",
+    "control": "System & Safeguards",
+    "evidence": "Costs & Evidence",
+    "settings": "Preferences",
+    # desktop transformation (2026-12-09): new Trader and Admin workspace pages
+    "agent": "Johanna",
+    "performance": "Journal Statistics (manual)",  # renamed 2026-12-10 (owner)
+    "guardrails": "Risk Protection",
+    "profile": "Profile & Security",
+    "admin": "Admin Dashboard",
+    "users": "User Management",
+    "audit": "Audit Log",
+    "research-tools": "Models & Replay",
+    # workspace features (EdgeFlo-inspired areas, account configuration, AI settings)
+    "trading": "Opportunities",
+    "news": "News & Events",
+    "notebook": "Notebook",
+    "edge": "Results by Setup",
+    "intelligence": "Ask Johanna",
+    "sanctuary": "Sanctuary",
+    "academy": "Academy",
+    "account-config": "Account Configuration",
+    "ai-settings": "AI & Intelligence",
+    # trader-first redesign (2026-12-09): administrator engine pages
+    "market-ops": "Market Operations",
+    "engine-flow": "How the Engine Works",
 }
 
 
@@ -115,10 +152,378 @@ class _QuietHandler(WSGIRequestHandler):
         return
 
 
+# ---------------------------------------------------------------- test-only HTTP/1.1 keep-alive
+# The standard handler serves one request per connection (HTTP/1.0), so every page load opens
+# a new loopback connection per module and poll. The browser suites use this keep-alive server
+# instead (see tests/test_keepalive_server.py). Production code and its HTTP/1.0 path are
+# unchanged; tests/test_server_backlog.py keeps the standard handler (keep_alive=False).
+# Every connection closes unless the request and the response are both positively verified.
+_IDLE_S = 12.0  # how long an idle connection may wait for its next request
+_SELECT_SLICE_S = 0.25  # idle waits recheck the server's closing flag this often
+_TEARDOWN_WAIT_S = 5.0  # how long teardown waits for handlers to finish
+# Windows does not wake a thread blocked in recv when another thread shuts the socket down,
+# so idle handlers poll in short select() slices instead of blocking.
+
+
+class KeepAliveTeardownWarning(UserWarning):
+    """A keep-alive handler was still running when ``_serve`` finished its teardown wait."""
+
+
+def _status_has_body(status: int) -> bool:
+    return not (100 <= status < 200 or status in (204, 304))
+
+
+class _SocketReader:
+    """Buffered reader over a blocking socket that can tell, without any I/O, whether it
+    already holds bytes. ``io.BufferedReader`` cannot: its ``peek`` performs a blocking raw
+    read whenever its buffer is empty. Implements what the request parser and WSGI
+    ``wsgi.input`` use; ``read(n)`` returns exactly ``n`` bytes unless the peer closes."""
+
+    def __init__(self, sock: socket.socket) -> None:
+        self._sock = sock
+        self._buffer = bytearray()
+        self._eof = False
+        self.closed = False
+
+    def buffered(self) -> int:
+        return len(self._buffer)
+
+    def _fill(self) -> bool:
+        if self._eof:
+            return False
+        data = self._sock.recv(65536)
+        if not data:
+            self._eof = True
+            return False
+        self._buffer += data
+        return True
+
+    def _take(self, size: int) -> bytes:
+        data = bytes(self._buffer[:size])
+        del self._buffer[:size]
+        return data
+
+    def peek(self, size: int = 1) -> bytes:
+        """At most one blocking read, and only when nothing is buffered (callers wait for
+        readability first). Empty means end of stream."""
+        if not self._buffer:
+            self._fill()
+        return bytes(self._buffer[: max(size, 1)])
+
+    def readline(self, limit: int = -1) -> bytes:
+        start = 0
+        while True:
+            end = self._buffer.find(b"\n", start)
+            if end >= 0:
+                size = end + 1
+                break
+            if 0 <= limit <= len(self._buffer):
+                size = limit
+                break
+            start = len(self._buffer)
+            if not self._fill():
+                size = len(self._buffer)
+                break
+        if 0 <= limit < size:
+            size = limit
+        return self._take(size)
+
+    def read(self, size: int | None = -1) -> bytes:
+        if size is None or size < 0:
+            while self._fill():
+                pass
+            return self._take(len(self._buffer))
+        while len(self._buffer) < size and self._fill():
+            pass
+        return self._take(size)
+
+    def readlines(self, hint: int = -1) -> list[bytes]:
+        lines: list[bytes] = []
+        total = 0
+        while line := self.readline():
+            lines.append(line)
+            total += len(line)
+            if 0 < hint <= total:
+                break
+        return lines
+
+    def __iter__(self):
+        while line := self.readline():
+            yield line
+
+    def readable(self) -> bool:
+        return True
+
+    def close(self) -> None:
+        self.closed = True
+        self._buffer.clear()
+
+
+class _KeepAliveServerHandler(ServerHandler):
+    """HTTP/1.1 response handler. ``reusable`` becomes True only when the response completed
+    without error and was framed by exactly one valid ``Content-Length`` that the application
+    declared and that equals the body bytes written."""
+
+    http_version = "1.1"
+
+    def __init__(self, *args, close_after: bool, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._close_after = close_after
+        self._app_lengths: list[str] | None = None
+        self._written = 0
+        self._failed = False
+        self.reusable = False
+
+    def start_response(self, status, headers, exc_info=None):
+        if self._app_lengths is None:  # the application's own headers (not the error page)
+            self._app_lengths = [
+                value for name, value in headers if name.lower() == "content-length"
+            ]
+        return super().start_response(status, headers, exc_info)
+
+    def write(self, data) -> None:
+        super().write(data)
+        self._written += len(data)
+
+    def cleanup_headers(self) -> None:
+        super().cleanup_headers()
+        status = int(str(self.status)[:3])
+        if (
+            self._close_after
+            or self._failed
+            or not _status_has_body(status)
+            or self._declared_length() is None
+        ):
+            self.headers["Connection"] = "close"  # decided before the response is sent
+
+    def _declared_length(self) -> int | None:
+        """The application's single, valid Content-Length, else None."""
+        declared = self._app_lengths or []
+        if len(declared) != 1:
+            return None
+        value = declared[0].strip()
+        return int(value) if value.isascii() and value.isdigit() else None
+
+    def handle_error(self) -> None:
+        self._failed = True
+        super().handle_error()
+
+    def close(self) -> None:
+        try:
+            self.reusable = self._verified()
+        finally:
+            super().close()
+
+    def _verified(self) -> bool:
+        if self._close_after or self._failed or self.status is None or self.headers is None:
+            return False
+        if not _status_has_body(int(str(self.status)[:3])):
+            return False
+        declared = self._declared_length()
+        if declared is None or len(self.headers.get_all("Content-Length") or []) != 1:
+            return False
+        return declared == self._written
+
+
+class _KeepAliveQuietHandler(_QuietHandler):
+    """HTTP/1.1 request handler: serves requests on one connection until either side closes,
+    the idle limit passes or the server is closing. Waits for the next request in
+    ``select`` slices on a blocking socket; no socket timeout is ever set, so request bodies,
+    application calls and response writes are never interrupted."""
+
+    protocol_version = "HTTP/1.1"
+    idle_s = _IDLE_S
+    slice_s = _SELECT_SLICE_S
+
+    def setup(self) -> None:
+        super().setup()
+        self.rfile.close()  # the standard buffered reader is replaced before any use
+        self.rfile = _SocketReader(self.connection)
+
+    def handle(self) -> None:
+        BaseHTTPRequestHandler.handle(self)  # the standard loop over handle_one_request
+
+    def handle_one_request(self) -> None:
+        self.close_connection = True
+        if not self._wait_for_request():
+            return
+        # Reproduced from wsgiref.simple_server.WSGIRequestHandler.handle (identical in Python
+        # 3.11.8 and 3.13.3; guarded in tests/test_keepalive_server.py). Only the response
+        # handler differs: the original hardcodes the HTTP/1.0 ServerHandler.
+        self.raw_requestline = self.rfile.readline(65537)
+        if len(self.raw_requestline) > 65536:
+            self.requestline = ""
+            self.request_version = ""
+            self.command = ""
+            self.send_error(414)
+            return
+        if not self.parse_request():  # an error code has been sent; the connection closes
+            return
+        self.server.note_request()
+        persist = self._may_persist()
+        handler = _KeepAliveServerHandler(
+            self.rfile,
+            self.wfile,
+            self.get_stderr(),
+            self.get_environ(),
+            multithread=False,
+            close_after=not persist,
+        )
+        handler.request_handler = self
+        handler.run(self.server.get_app())
+        self.close_connection = not (persist and handler.reusable)
+
+    def _may_persist(self) -> bool:
+        headers = self.headers
+        return (
+            not self.close_connection  # HTTP/1.1 without "Connection: close" (parse_request)
+            and self.request_version == "HTTP/1.1"
+            and self.command == "GET"
+            and headers.get("Content-Length") is None
+            and headers.get("Transfer-Encoding") is None
+        )
+
+    def _wait_for_request(self) -> bool:
+        """True when request bytes are buffered or have arrived; False on end of stream, the
+        idle limit or when the server is closing. Never blocks longer than one slice."""
+        if self.server.closing:
+            return False
+        if self.rfile.buffered():  # e.g. a pipelined request read with the previous one
+            return True
+        deadline = time.monotonic() + self.idle_s
+        while not self.server.closing:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            try:
+                readable, _, _ = select.select(
+                    [self.connection], [], [], min(self.slice_s, remaining)
+                )
+            except (OSError, ValueError):
+                return False
+            if readable:
+                try:
+                    return bool(self.rfile.peek(1))  # empty: the peer closed
+                except OSError:
+                    return False
+        return False
+
+
+class _KeepAliveServer(ExclusiveWSGIServer):
+    """Tracks every accepted connection. Registration and the closing check share one lock;
+    no socket operation runs under it. A connection is deregistered before its handler closes
+    it, and never while teardown is notifying it, so teardown cannot touch a closed socket."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        self._tracking = threading.Lock()
+        self._changed = threading.Condition(self._tracking)
+        self._active: dict[socket.socket, tuple] = {}
+        self._notifying: set[socket.socket] = set()
+        self.closing = False
+        self.accepted = 0
+        self.requests = 0
+        super().__init__(*args, **kwargs)
+
+    def note_request(self) -> None:
+        with self._tracking:
+            self.requests += 1
+
+    def process_request(self, request, client_address) -> None:
+        with self._tracking:
+            refused = self.closing
+            if not refused:
+                self._active[request] = client_address
+                self.accepted += 1
+        if refused:
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def shutdown_request(self, request) -> None:
+        with self._tracking:
+            while request in self._notifying:
+                self._changed.wait()
+            self._active.pop(request, None)
+            self._changed.notify_all()
+        super().shutdown_request(request)
+
+    def active_connections(self) -> list[tuple]:
+        with self._tracking:
+            return sorted(self._active.values())
+
+    def close_connections(self, wait_s: float) -> list[tuple]:
+        """Stop registrations, send FIN to every open connection (so the browser drops pooled
+        connections; this does not wake a blocked local read on Windows), then wait up to
+        ``wait_s`` for handlers to finish. Returns the client addresses still active."""
+        with self._tracking:
+            self.closing = True
+            sockets = list(self._active)
+            self._notifying.update(sockets)
+        try:
+            for sock in sockets:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+        finally:
+            with self._tracking:
+                self._notifying.difference_update(sockets)
+                self._changed.notify_all()
+        deadline = time.monotonic() + wait_s
+        with self._tracking:
+            while self._active:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self._changed.wait(remaining)
+            return sorted(self._active.values())
+
+
+def _stop_keep_alive(server: _KeepAliveServer, wait_s: float = _TEARDOWN_WAIT_S) -> list[tuple]:
+    """Teardown: stop accepting, stop registrations, notify peers, wait, report, close."""
+    remaining: list[tuple] = []
+    try:
+        server.shutdown()
+        remaining = server.close_connections(wait_s)
+        if remaining:
+            warnings.warn(
+                KeepAliveTeardownWarning(
+                    f"keep-alive teardown NOT clean: {len(remaining)} handler(s) still active "
+                    f"after {wait_s:g} s (busy in a request, body read or application call; "
+                    f"not interrupted): {remaining}"
+                ),
+                stacklevel=2,
+            )
+    finally:
+        server.server_close()
+    return remaining
+
+
 @contextlib.contextmanager
-def _serve(tmp_path, *, fake: FakeMT5 | None = None, monitor=None, clock=None):
-    """Serve the real app; ``fake=None`` means the MT5 terminal is not running."""
-    config = replace(AppConfig.load(environ={}), storage=StorageConfig(tmp_path))
+def _serve(
+    tmp_path,
+    *,
+    fake: FakeMT5 | None = None,
+    monitor=None,
+    clock=None,
+    keep_alive: bool = True,
+    server_out: list | None = None,
+    auth_out: list | None = None,
+    bootstrap: bool = True,
+    owner_setup: bool = False,
+):
+    """Serve the real app; ``fake=None`` means the MT5 terminal is not running.
+
+    ``keep_alive=False`` keeps the standard one-request-per-connection HTTP/1.0 handler.
+    ``server_out`` (test diagnostics) receives the server instance. ``owner_setup`` turns on the
+    administrator setup gate (production default); off here so the page tests can open every
+    page with the unset test policy (tests/test_browser_owner_setup.py covers the gate)."""
+    base = AppConfig.load(environ={})
+    config = replace(
+        base,
+        storage=StorageConfig(tmp_path),
+        auth=replace(base.auth, require_owner_setup=owner_setup),
+    )
     live = LiveMarketService(
         adapter_factory=lambda: MetaTrader5Adapter(mt5_module=fake),
         terminal_running=lambda: fake is not None,
@@ -127,16 +532,40 @@ def _serve(tmp_path, *, fake: FakeMT5 | None = None, monitor=None, clock=None):
     )
     app = JohannaApplication(config, market_monitor_task=monitor, live_market=live)
     live._cached_bars = app._archived_bars
-    server = ExclusiveWSGIServer(("127.0.0.1", 0), _QuietHandler)
-    server.set_app(BackendAPI(app))
+    if keep_alive:
+        server = _KeepAliveServer(("127.0.0.1", 0), _KeepAliveQuietHandler)
+    else:
+        server = ExclusiveWSGIServer(("127.0.0.1", 0), _QuietHandler)
+    if server_out is not None:
+        server_out.append(server)
+    # The production composition: authentication gate in front of the business router, with an
+    # isolated account store (outside the application data directory) and a seeded administrator.
+    auth_dir = tmp_path.parent / f"{tmp_path.name}-accounts"
+    auth_dir.mkdir(exist_ok=True)
+    auth = make_auth(auth_dir)
+    if bootstrap:
+        bootstrap_admin(auth)
+    if auth_out is not None:
+        auth_out.append(auth)
+    server.set_app(build_wsgi_app(app, auth))
     app.start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         yield f"http://127.0.0.1:{server.server_address[1]}/", app
     finally:
-        server.shutdown()
-        server.server_close()
-        app.stop()
+        if keep_alive:
+            # Same order as before (server first, then the application). A handler still busy
+            # after the teardown wait is reported, not interrupted: it may still be running
+            # application code while app.stop() runs, exactly as any unfinished request could
+            # with the standard handler (whose threads are never waited for).
+            try:
+                _stop_keep_alive(server)
+            finally:
+                app.stop()
+        else:
+            server.shutdown()
+            server.server_close()
+            app.stop()
 
 
 @pytest.fixture(scope="module")
@@ -180,9 +609,50 @@ def _eventually(predicate, timeout: float = 10.0) -> None:
         time.sleep(0.05)
 
 
-def _load(page, url: str, hash_: str = "overview") -> None:
-    page.open(f"{url}#{hash_}")
+def _load(page, url: str, hash_: str = "market-ops") -> None:
+    # Default page: Market Operations, which carries the former Overview's quote strip, chart,
+    # watchlist and market information unchanged (trader-first redesign, 2026-12-09).
+    # Dashboard suites sign in through the real sign-in form as the seeded administrator (server
+    # session cookie + CSRF token); the authentication flows are covered in test_browser_auth.py.
+    page.open("about:blank")  # a real reload: a fragment-only change keeps the same document
+    page.open(f"{url}#signin")
+    # app.js renders the form, or (session cookie still valid) redirects into the workspace
+    page.wait_for(
+        "document.querySelector('#signin-form') !== null"
+        " || document.querySelector('#app-shell')?.hidden === false"
+    )
+    if page.evaluate("document.querySelector('#signin-form') === null"):
+        page.open(f"{url}#{hash_}")
+        page.wait_for("document.querySelector('.page-heading h1')")
+        return
+    page.evaluate(
+        f"document.querySelector('[name=\"username\"]').value = {json.dumps(ADMIN_USERNAME)};"
+        f" document.querySelector('[name=\"password\"]').value = {json.dumps(ADMIN_PASSWORD)};"
+        " document.querySelector('#signin-form').requestSubmit();"
+    )
+    page.wait_for(
+        "location.hash === '#admin' && document.querySelector('#app-shell')?.hidden === false"
+    )
+    if hash_ != "admin":
+        page.open(f"{url}#{hash_}")
     page.wait_for("document.querySelector('.page-heading h1')")
+
+
+def _chart_settled(page, quiet: float = 1.0, timeout: float = 15.0) -> None:
+    """Wait until the first dashboard render is done and the chart has stopped repainting on
+    its own (the live quote line or the first full render can land just after the bars on a
+    slow machine), so a repaint counted afterwards can only come from what the test does."""
+    page.wait_for("state.data !== null && state.data !== undefined", timeout=timeout)
+    deadline = time.monotonic() + timeout
+    last, since = page.evaluate("state.chartDraws"), time.monotonic()
+    while time.monotonic() < deadline:
+        time.sleep(0.1)
+        now = page.evaluate("state.chartDraws")
+        if now != last:
+            last, since = now, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return
+    raise AssertionError("the chart kept repainting without any test action")
 
 
 def _watch_row(page, symbol: str) -> str:
@@ -217,15 +687,12 @@ def test_overview_shows_live_mt5_quotes_and_candles(page, tmp_path) -> None:
         strip = page.evaluate(_text(".quote-strip"))
         assert "1.08512" in strip and "1.08519" in strip and "0.7 pips" in strip
         assert "LIVE" in strip
-        page.wait_for("document.querySelector('#chart-status')?.textContent.includes('300 bars')")
-        assert "LIVE" in page.evaluate(_text("#chart-status"))
-        assert page.evaluate("document.querySelector('#chart-empty').hidden") is True
-        colours = _canvas_colours(page)
-        assert colours["green"] > 0 and colours["red"] > 0, colours  # real candlesticks
         assert "LIVE" in _watch_row(page, "EURUSD")
         assert "UNAVAILABLE" in _watch_row(page, "GBPUSD")  # not offered by the fake broker
         info = page.evaluate(_text("#market-info"))
         assert "Exness-MT5Trial9" in info and "Verified against a live tick" in info
+        # the readiness notices are part of the page: read the text only once they are shown
+        page.wait_for("document.querySelector('[data-notice=\"execution_disabled\"]') !== null")
         overview = page.evaluate(_text("main"))
         assert "Synthetic Smoke Event" in overview
         assert "Analysis & setups" in overview
@@ -236,6 +703,14 @@ def test_overview_shows_live_mt5_quotes_and_candles(page, tmp_path) -> None:
             "broker execution",
         ):
             assert placeholder not in overview.lower()
+        # The MT5 candle chart is on Markets > Chart only (owner decision 2026-12-10: one chart
+        # on the administrator side; Market Operations links to it).
+        _load(page, url, "charts")
+        page.wait_for("document.querySelector('#chart-status')?.textContent.includes('300 bars')")
+        assert "LIVE" in page.evaluate(_text("#chart-status"))
+        assert page.evaluate("document.querySelector('#chart-empty').hidden") is True
+        colours = _canvas_colours(page)
+        assert colours["green"] > 0 and colours["red"] > 0, colours  # real candlesticks
         assert set(fake.calls) <= READ_ONLY_CALLS
 
 
@@ -251,7 +726,7 @@ def test_live_quotes_refresh_on_demand(page, tmp_path) -> None:
 def test_selecting_pair_and_timeframe_fetches_new_bars(page, tmp_path) -> None:
     fake = FakeMT5()
     with _serve(tmp_path, fake=fake) as (url, app):
-        _load(page, url)
+        _load(page, url, "charts")  # the MT5 chart's page (2026-12-10)
         page.wait_for("document.querySelector('#chart-status')?.textContent.includes('bars')")
         page.select("#pair-select", "USDJPY")
         page.wait_for("document.querySelector('.chart-symbol')?.textContent === 'USDJPY'")
@@ -337,6 +812,7 @@ def test_closed_terminal_is_unavailable_and_archive_is_marked_cached(page, tmp_p
         assert "MT5 terminal is not running" in page.evaluate(_text(".quote-strip"))
         assert "UNAVAILABLE" in _watch_row(page, "EURUSD")
         assert "1.1" not in page.evaluate(_text("#watchlist-body"))  # no prices invented
+        _load(page, url, "charts")  # the MT5 chart's page (2026-12-10)
         page.wait_for("document.querySelector('#chart-status')?.textContent.includes('CACHED')")
         notice = page.evaluate(_text("#chart-notice"))
         assert "not live" in notice and "MT5 server time, not UTC" in notice
@@ -397,25 +873,52 @@ def test_phone_width_has_no_horizontal_page_overflow(page, tmp_path, page_id) ->
         assert overflow <= 0, f"{page_id} overflows by {overflow}px at 400px"
 
 
-def test_mobile_menu_and_desktop_sidebar(page, tmp_path) -> None:
+def test_floating_navbar_and_more_sheet(page, tmp_path) -> None:
+    """Desktop transformation: the sidebar is replaced by the floating glass navbar (five
+    destinations + More) at every width; the More sheet lists every page and closes after use."""
     with _serve(tmp_path) as (url, _):
         page.set_viewport(400, 900, mobile=True)
-        _load(page, url)
+        _load(page, url, "overview")
         assert (
-            page.evaluate("getComputedStyle(document.querySelector('#mobile-menu')).display")
-            != "none"
+            page.evaluate("getComputedStyle(document.querySelector('#navbar')).display") != "none"
         )
-        page.click("#mobile-menu")
-        page.wait_for("document.querySelector('#sidebar').classList.contains('open')")
+        assert page.evaluate("document.querySelectorAll('#navbar .navbar-item').length") == 6
+        assert page.evaluate("document.querySelector('#workspace-sheet').hidden")
+        page.click("#navbar [data-sheet-toggle]")
+        page.wait_for("document.querySelector('#workspace-sheet').hidden === false")
+        assert (
+            page.evaluate(
+                "document.querySelector('[data-sheet-toggle]').getAttribute('aria-expanded')"
+            )
+            == "true"
+        )
         page.click('#primary-nav [data-page="markets"]')
         page.wait_for("location.hash === '#markets'")
-        assert not page.evaluate("document.querySelector('#sidebar').classList.contains('open')")
+        assert page.evaluate("document.querySelector('#workspace-sheet').hidden")
         page.set_viewport(1600, 1000)
-        _load(page, url)
+        _load(page, url, "overview")
         assert (
-            page.evaluate("getComputedStyle(document.querySelector('#mobile-menu')).display")
-            == "none"
+            page.evaluate(
+                "document.querySelector('#navbar [aria-current=\"page\"]')?.dataset.navTarget"
+            )
+            == "overview"
         )
+        # Trader redesign (2026-12-10): Home, Trading, Opportunities, Positions, Journal; the
+        # chart lives on the Trading page and the standalone Charts page is under More.
+        page.click('#navbar [data-nav-target="order"]')
+        page.wait_for("location.hash === '#order'")
+        assert (
+            page.evaluate(
+                "document.querySelector('#navbar [aria-current=\"page\"]')?.dataset.navTarget"
+            )
+            == "order"
+        )
+        # Alt+4 opens the fourth destination from the keyboard: Positions.
+        page.evaluate(
+            "document.dispatchEvent(new KeyboardEvent('keydown',"
+            " {key: '4', altKey: true, bubbles: true}))"
+        )
+        page.wait_for("location.hash === '#positions'")
 
 
 # ---------------------------------------------------------------- audit remediation (H1/M3/M4/M7)
@@ -733,6 +1236,7 @@ def test_chart_is_not_rebuilt_or_repainted_when_nothing_changed(page, tmp_path) 
         app.save_preferences({"selected_chart_timeframe": "M1"})
         _load(page, url, "charts")
         page.wait_for("document.querySelector('#chart-status')?.textContent.includes('LIVE')")
+        _chart_settled(page)
         page.evaluate("document.querySelector('#price-chart').__marker = 'kept'")
         draws = page.evaluate("state.chartDraws")
         requests = page.evaluate("livePollingState().bars.requests")
@@ -829,10 +1333,17 @@ def test_starting_twice_adds_no_timers_or_listeners_and_stop_ends_polling(page, 
         bars = _Calls(app.live_market, "bars")
         _load(page, url)
         page.wait_for(f"({_top_js('Market data')}).startsWith('Market data LIVE')")
-        page.evaluate("startLivePolling(); startLivePolling(); startLivePolling()")
+        # Baseline and repeat count are read in one synchronous script, so no poller can
+        # finish or start a request in between (an in-flight poller holds no timer).
+        baseline, repeated = page.evaluate(
+            "(() => { const before = livePollingState().timers;"
+            " startLivePolling(); startLivePolling(); startLivePolling();"
+            " return [before, livePollingState().timers]; })()"
+        )
         assert _listener_count(page, "document", "visibilitychange") == 1
         assert _listener_count(page, "window", "pagehide") == 1
-        assert page.evaluate("livePollingState().timers") <= 4  # quotes, bars, snapshot, expiry
+        assert baseline >= 1  # polling really is running after the initial start
+        assert repeated == baseline  # repeated starts add no timers
         page.evaluate("stopLivePolling()")
         stopped_at = time.monotonic() + 0.5
         state = page.evaluate("livePollingState()")

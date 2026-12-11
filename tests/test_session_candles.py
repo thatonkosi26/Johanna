@@ -14,8 +14,8 @@ from datetime import UTC, datetime
 import pytest
 from test_window_validation import candle, snapshot
 
-from johanna.analysis.sessions import EXNESS_T0_PROVISIONAL
-from johanna.analysis.window import (
+from johanna.intelligence.analysis.sessions import EXNESS_T0_PROVISIONAL
+from johanna.intelligence.analysis.window import (
     ACCEPTED,
     PROVISIONAL,
     REJECTED,

@@ -14,7 +14,7 @@ from fractions import Fraction
 
 import pytest
 
-from johanna.analysis.indicators import (
+from johanna.intelligence.analysis.indicators import (
     adx_series,
     atr_series,
     ema_series,

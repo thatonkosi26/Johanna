@@ -14,11 +14,11 @@ from io import BytesIO
 import pytest
 from fake_mt5 import READ_ONLY_CALLS, FakeMT5
 
-from johanna.adapters.mt5 import MetaTrader5Adapter
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.live_market import (
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter
+from johanna.integrations.live_market import (
     CACHED,
     LIVE,
     UNAVAILABLE,
@@ -27,7 +27,7 @@ from johanna.live_market import (
     check_bars,
     ohlc_issues,
 )
-from johanna.market_data import ParquetBarStore
+from johanna.persistence.market_data import ParquetBarStore
 
 MID_BAR = datetime(2026, 11, 11, 10, 31, 30, tzinfo=UTC)  # inside a bar on every timeframe
 LEGACY_BAR_KEYS = {"t", "o", "h", "l", "c", "v", "close_t", "complete"}

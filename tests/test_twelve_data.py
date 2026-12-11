@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from johanna.adapters.twelve_data import (
+from johanna.integrations.adapters.twelve_data import (
     CreditLimitExceeded,
     RequestCreditLimiter,
     TwelveDataAdapter,

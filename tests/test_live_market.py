@@ -17,13 +17,13 @@ import pytest
 from fake_mt5 import READ_ONLY_CALLS, FakeMT5
 
 from johanna.__main__ import ExclusiveWSGIServer
-from johanna.adapters.mt5 import MetaTrader5Adapter, ServerClock
-from johanna.api import BackendAPI
-from johanna.application import JohannaApplication
-from johanna.config import AppConfig, StorageConfig
-from johanna.live_market import CACHED, LIVE, STALE, UNAVAILABLE, LiveMarketService
-from johanna.market_data import ParquetBarStore
-from johanna.persistence import ApplicationStore
+from johanna.backend.api import BackendAPI
+from johanna.backend.application import JohannaApplication
+from johanna.infrastructure.config import AppConfig, StorageConfig
+from johanna.integrations.adapters.mt5 import MetaTrader5Adapter, ServerClock
+from johanna.integrations.live_market import CACHED, LIVE, STALE, UNAVAILABLE, LiveMarketService
+from johanna.persistence.app_store import ApplicationStore
+from johanna.persistence.market_data import ParquetBarStore
 
 
 def _service(fake: FakeMT5, *, running=lambda: True, clock=None, **kwargs) -> LiveMarketService:
