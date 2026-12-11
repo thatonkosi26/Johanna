@@ -63,6 +63,20 @@ def protected(path: Path) -> bool:
     return inside_protected_data(path)
 
 
+def _label(args: argparse.Namespace) -> str:
+    """The baseline keeps its registered label; a variant says what it changes."""
+    if args.role == "exploratory":
+        return ""
+    changes = []
+    if args.entry != "next_candle_open":
+        changes.append(f"{args.entry} expiry {args.limit_expiry}")
+    if args.min_stop_atr is not None:
+        changes.append(f"min stop {args.min_stop_atr:g} ATR14")
+    if not changes:
+        return f"TC-I2 baseline {args.role}"
+    return f"TC-I2 variant {args.role}: " + ", ".join(changes)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Offline Johanna replay (synthetic or approved)")
     parser.add_argument("--candles", required=True, type=Path)
@@ -84,6 +98,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--swap", type=float, help="per rollover unit, price units")
     parser.add_argument("--triple-swap-weekday", type=int)
     parser.add_argument("--max-holding", type=int)
+    parser.add_argument(
+        "--entry",
+        choices=("next_candle_open", "limit_at_min_reward_risk"),
+        default="next_candle_open",
+        help="limit_at_min_reward_risk: pre-registered 2:1 limit-entry variant",
+    )
+    parser.add_argument("--limit-expiry", type=int, help="limit entry: candles the order waits")
+    parser.add_argument("--min-stop-atr", type=float, help="minimum stop distance x ATR14")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
     if args.registry is not None:
@@ -124,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         instrument=instrument,
         start_utc=start,
         end_utc=end,
-        label=f"TC-I2 baseline {args.role}" if args.role != "exploratory" else "",
+        label=_label(args),
         costs=CostAssumptions(
             spread=args.spread,
             commission_round_trip=args.commission,
@@ -133,7 +155,12 @@ def main(argv: list[str] | None = None) -> int:
             triple_swap_weekday=args.triple_swap_weekday,
             source="command-line experiment assumption (not production evidence)",
         ),
-        simulation=SimulationAssumptions(max_holding_candles=args.max_holding),
+        simulation=SimulationAssumptions(
+            max_holding_candles=args.max_holding,
+            entry=args.entry,
+            entry_expiry_candles=args.limit_expiry,
+            min_stop_atr=args.min_stop_atr,
+        ),
     )
     registry = canonical_registry()
     try:

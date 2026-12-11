@@ -27,7 +27,12 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
-from johanna.research.replay.config import CostAssumptions, InstrumentAssumptions
+from johanna.research.replay.config import (
+    LIMIT_AT_MIN_REWARD_RISK,
+    NEXT_CANDLE_OPEN,
+    CostAssumptions,
+    InstrumentAssumptions,
+)
 from johanna.risk.cost_evidence import rollover_charges
 from johanna.risk.risk_engine import (
     RISK_POLICY,
@@ -69,8 +74,16 @@ def assess(
     decision_at: datetime,
     step_seconds: int,
     max_holding_candles: int | None,
+    entry_mode: str = NEXT_CANDLE_OPEN,
+    min_stop_atr: float | None = None,
 ) -> dict[str, Any]:
-    """Assess one T6 result at its decision time with the decision-time ``bid``."""
+    """Assess one T6 result at its decision time with the decision-time ``bid``.
+
+    ``entry_mode`` ``limit_at_min_reward_risk`` (pre-registered variant): when the market entry
+    gives less than the minimum reward:risk, the entry becomes a limit at the price where the
+    same stop and target give exactly the minimum (rounded towards the stop, so never less).
+    ``min_stop_atr``: the setup is rejected when the entry-to-stop distance is below that
+    multiple of ATR14 (costs would be a large share of 1R)."""
     decision = _m(result.get("decision"))
     opportunity = _m(result.get("opportunity"))
     if decision.get("outcome") != "TRADE_CANDIDATE" or decision.get("rule") != "R7":
@@ -144,6 +157,32 @@ def assess(
         return _reject("construction", "target_direction", "target not beyond the entry", **levels)
     gross = reward / risk
     levels["gross_reward_risk"] = gross
+    levels["entry_mode"] = "market"
+    if entry_mode == LIMIT_AT_MIN_REWARD_RISK and gross < RISK_POLICY.min_reward_risk:
+        m = RISK_POLICY.min_reward_risk
+        # (target - E) = m (E - stop)  =>  E = (target + m stop) / (1 + m), for both sides
+        price = (target + m * stop) / (1 + m)
+        limit = round(_round_to_tick(price, tick, "down" if buy else "up"), instrument.digits)
+        risk = limit - stop if buy else stop - limit
+        reward = target - limit if buy else limit - target
+        gross = reward / risk
+        levels.update(
+            entry_mode="limit",
+            market_reward_risk=levels["gross_reward_risk"],
+            limit_entry=limit,  # the executable price: ask for BUY, bid for SELL
+            entry_reference=limit,
+            risk_distance=risk,
+            reward_distance=reward,
+            gross_reward_risk=gross,
+        )
+    if min_stop_atr is not None and risk < min_stop_atr * atr["value"] - RATIO_EPSILON:
+        return _reject(
+            "construction",
+            "min_stop_distance",
+            f"stop {risk:.5f} from the entry is below {min_stop_atr:g} x ATR14 "
+            f"({min_stop_atr * atr['value']:.5f})",
+            **levels,
+        )
     if gross < RISK_POLICY.min_reward_risk - RATIO_EPSILON:
         return _reject(
             "construction",

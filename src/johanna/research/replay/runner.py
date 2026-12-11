@@ -56,7 +56,8 @@ LIMITATIONS = (
     "assumed first (flagged ambiguous_intrabar).",
     "Bars are taken as bid prices; the ask is bid + the assumed spread (unknown spread: zero, "
     "and the result is labelled cost-incomplete).",
-    "Entry at the next candle open; no partial fills, requotes or execution delay are modelled.",
+    "Entry at the next candle open (or, in the limit-entry variant, at the limit price when a "
+    "candle reaches it); no partial fills, requotes or execution delay are modelled.",
     "Phase 4 account-level checks (sizing, margin, daily risk limit, account freshness, broker "
     "volume limits) are not simulated: results are in R, independent of position size.",
     "Closure of historical candles is by construction (closed before the decision time).",
@@ -213,6 +214,8 @@ def run_replay(
             decision_at=decision_at,
             step_seconds=step,
             max_holding_candles=config.simulation.max_holding_candles,
+            entry_mode=config.simulation.entry,
+            min_stop_atr=config.simulation.min_stop_atr,
         )
         assessment = {"candle_t": view[i]["t"], **assessment}
         assessments.append(assessment)
@@ -229,12 +232,15 @@ def run_replay(
             costs=config.costs,
             max_holding_candles=config.simulation.max_holding_candles,
             censor_reason=censor,
+            expiry_candles=config.simulation.entry_expiry_candles,
         )
         if trade["outcome"] in ("completed", "unresolved"):
             trade = {"decision_candle_t": view[i]["t"], **trade}
             trades.append(trade)
             busy_until = trade.get("exit_index", len(view) - 1)
         else:
+            # a waiting limit order occupies the slot like an open position
+            busy_until = max(busy_until, trade.pop("last_checked_index", busy_until))
             opportunities.append({"candle_t": view[i]["t"], **trade})
     metrics = summarise(
         evaluations=evaluations,

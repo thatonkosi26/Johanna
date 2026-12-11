@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -114,12 +115,31 @@ class CostAssumptions:
         return missing
 
 
+NEXT_CANDLE_OPEN = "next_candle_open"
+# Pre-registered entry/stop variant (owner 2026-12-11): when the market entry gives less than
+# the policy's minimum reward:risk, a limit order waits at the price where the setup's own stop
+# and target give exactly that minimum (2:1); it is cancelled after ``entry_expiry_candles``.
+LIMIT_AT_MIN_REWARD_RISK = "limit_at_min_reward_risk"
+ENTRY_MODES = (NEXT_CANDLE_OPEN, LIMIT_AT_MIN_REWARD_RISK)
+
+
 @dataclass(frozen=True)
 class SimulationAssumptions:
-    entry: str = "next_candle_open"  # the first price available after the decision candle
+    entry: str = NEXT_CANDLE_OPEN  # the first price available after the decision candle
     intrabar: str = "conservative_stop_first"  # stop and target in one candle -> stop, flagged
     max_holding_candles: int | None = None  # None: hold until stop/target or the data end
     allow_overlap: bool = False  # one simulated position per symbol/timeframe at a time
+    entry_expiry_candles: int | None = None  # limit entry only: candles the order may wait
+    min_stop_atr: float | None = None  # reject when |entry - stop| < this x ATR14 (None: off)
+
+    def describe(self) -> dict[str, Any]:
+        """The fingerprint input. The variant fields appear only when set, so configurations
+        registered before they existed keep their exact description."""
+        data = asdict(self)
+        for name in ("entry_expiry_candles", "min_stop_atr"):
+            if data[name] is None:
+                del data[name]
+        return data
 
 
 @dataclass(frozen=True)
@@ -142,8 +162,23 @@ class ExperimentConfig:
             raise ValueError(f"timeframe must be one of {tuple(REPLAY_TIMEFRAMES)}")
         if self.strategy_id != "trend_continuation":
             raise ValueError("only the existing trend_continuation strategy is replayable")
-        if self.simulation.entry != "next_candle_open":
-            raise ValueError("only next_candle_open entry is supported")
+        sim = self.simulation
+        if sim.entry not in ENTRY_MODES:
+            raise ValueError(f"entry must be one of {ENTRY_MODES}")
+        expiry = sim.entry_expiry_candles
+        if sim.entry == LIMIT_AT_MIN_REWARD_RISK:
+            if isinstance(expiry, bool) or not isinstance(expiry, int) or expiry < 1:
+                raise ValueError("a limit entry needs entry_expiry_candles >= 1")
+        elif expiry is not None:
+            raise ValueError("entry_expiry_candles applies to the limit entry only")
+        floor = sim.min_stop_atr
+        if floor is not None and (
+            isinstance(floor, bool)
+            or not isinstance(floor, int | float)
+            or not math.isfinite(floor)
+            or floor <= 0
+        ):
+            raise ValueError("min_stop_atr must be a positive number or None")
         if self.simulation.intrabar != "conservative_stop_first":
             raise ValueError("only the conservative intrabar rule is supported")
         bounds = []
@@ -193,7 +228,7 @@ class ExperimentConfig:
             },
             "instrument": asdict(self.resolved_instrument()),
             "costs": asdict(self.costs),
-            "simulation": asdict(self.simulation),
+            "simulation": self.simulation.describe(),
             "label": self.label,
         }
 
