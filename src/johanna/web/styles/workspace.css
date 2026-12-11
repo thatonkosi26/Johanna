@@ -721,7 +721,7 @@ tr.fired td { background: var(--accent-soft); }
 .setup-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .setup-quick .small { color: var(--text-2); max-width: 60ch; }
 .cost-steps { list-style: none; margin: 10px 0 16px; padding: 0; display: grid; gap: 10px; }
-.cost-steps li { border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 8px; padding: 10px 12px; }
+.cost-steps li { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .cost-step-next { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 /* Cost review dialog (2026-12-11): the page-wide three-column .field grid overflowed the dialog
    and hid the confirmation box; inside a dialog each field stacks. The value to type back is

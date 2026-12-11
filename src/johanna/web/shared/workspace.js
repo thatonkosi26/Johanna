@@ -41,25 +41,37 @@ export function workspacePage(id) {
   return `${pageHeading(spec.title, spec.subtitle, spec.headingExtra ? spec.headingExtra() : "")}<div class="ws-root" id="ws-root" data-ws-page="${esc(id)}" aria-busy="${cached?.data === undefined}">${body}</div>`;
 }
 
+// Loads of one page can overlap (a page open and the refresh after an action); only the newest
+// answer is shown, so an older, slower read can never overwrite what an action just changed.
+const loadSequence = {};
+
 export async function loadWorkspacePage(id) {
   const spec = PAGES.get(id);
   if (!spec) return;
+  const mine = (loadSequence[id] = (loadSequence[id] ?? 0) + 1);
   let data;
   try {
     data = await spec.load();
   } catch (error) {
     data = { __error: error?.message || "The page could not be loaded." };
   }
+  if (mine !== loadSequence[id]) return;
   workspaceCache[id] = { data, at: Date.now() };
   renderWorkspacePage(id);
 }
 
 export function renderWorkspacePage(id) {
   if (state.page !== id) return;
-  const root = document.querySelector(`#ws-root[data-ws-page="${id}"]`);
+  let root = document.querySelector(`#ws-root[data-ws-page="${id}"]`);
   const spec = PAGES.get(id);
   if (!root || !spec) return;
   const data = workspaceCache[id]?.data;
+  // A fresh container on every render: listeners a page's after() attached to the previous
+  // render are dropped with it, so a refresh never stacks a second handler (one click, one
+  // request).
+  const fresh = root.cloneNode(false);
+  root.replaceWith(fresh);
+  root = fresh;
   root.setAttribute("aria-busy", "false");
   if (data?.__error) {
     setInner(root, `<section class="panel">${emptyState("Unavailable", data.__error, "error-state")}</section>`);

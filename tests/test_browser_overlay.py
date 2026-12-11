@@ -740,9 +740,26 @@ def test_invalid_zones_are_excluded_and_listed_with_reasons(page, served) -> Non
         assert reason in panel
 
 
+def _chart_settled(page, quiet: float = 1.0, timeout: float = 15.0) -> None:
+    """Wait until the chart stops repainting on its own (the live quote line can arrive just
+    after the bars on a slow machine and repaint once), so a repaint counted afterwards can
+    only come from what the test does."""
+    deadline = time.monotonic() + timeout
+    last, since = page.evaluate("state.chartDraws"), time.monotonic()
+    while time.monotonic() < deadline:
+        time.sleep(0.1)
+        now = page.evaluate("state.chartDraws")
+        if now != last:
+            last, since = now, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return
+    raise AssertionError("the chart kept repainting without any test action")
+
+
 def test_disabled_overlay_leaves_an_empty_hidden_canvas_and_the_chart_alone(page, served) -> None:
     url, _, stub = served
     _ready(page, url)
+    _chart_settled(page)
     chart_signature = page.evaluate("document.querySelector('#price-chart').__signature")
     draws = page.evaluate("state.chartDraws")
     _enable(page)
