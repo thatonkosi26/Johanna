@@ -23,4 +23,7 @@ jobs:
       - name: Check formatting
         run: python -m ruff format --check .
       - name: Test
-        run: python -m pytest
+        run: python -m pytest --junitxml=pytest-report.xml
+      - name: Annotate failing tests
+        if: failure()
+        run: python .github/scripts/junit_annotations.py pytest-report.xml
