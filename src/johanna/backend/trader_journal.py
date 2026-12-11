@@ -315,6 +315,8 @@ class TraderJournalService:
         self.application = application
         self.usage = usage  # AIUsageManager (optional)
         self._clock = clock or (lambda: datetime.now(UTC))
+        # Called with newly triggered alert rows (WhatsApp notifications); never required.
+        self.on_alert_triggered: Callable[[list[dict[str, Any]]], None] | None = None
 
     # ------------------------------------------------------------ helpers
     def _audit(self, user: Any, action: str, detail: dict[str, Any]) -> None:
@@ -920,9 +922,21 @@ class TraderJournalService:
             (user.id,),
         )
         active = [r for r in rows if r["status"] == "active"]
+        fired, quotes = self._trigger(active)
+        return {
+            "alerts": rows,
+            "triggered_now": [r["id"] for r in fired],
+            "quotes_checked": sorted(quotes),
+            "note": "Alerts are checked when this view is open, and in the background while "
+            "WhatsApp price alerts are switched on.",
+        }
+
+    def _trigger(self, active: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict]:
+        """Marks every active alert whose price was reached (mid price) as triggered, once
+        (the UPDATE only changes a row that is still active), and reports the new ones."""
         quotes = self._quotes(sorted({r["symbol"] for r in active}))
         now = _iso(self._now())
-        triggered = []
+        fired = []
         for r in active:
             q = quotes.get(r["symbol"])
             if q is None:
@@ -931,19 +945,28 @@ class TraderJournalService:
             if (r["condition"] == "above" and mid >= r["price"]) or (
                 r["condition"] == "below" and mid <= r["price"]
             ):
-                self.store.write(
+                changed = self.store.write(
                     "UPDATE price_alert SET status = 'triggered', triggered_at = ?,"
                     " triggered_price = ? WHERE id = ? AND status = 'active'",
                     (now, mid, r["id"]),
                 )
                 r.update(status="triggered", triggered_at=now, triggered_price=mid)
-                triggered.append(r["id"])
-        return {
-            "alerts": rows,
-            "triggered_now": triggered,
-            "quotes_checked": sorted(quotes),
-            "note": "Alerts are checked when this view is open (no background monitoring).",
-        }
+                if changed:
+                    fired.append(r)
+        if fired and self.on_alert_triggered is not None:
+            try:
+                self.on_alert_triggered([dict(r) for r in fired])
+            except Exception:  # noqa: BLE001 - a notification never affects the journal
+                LOGGER.exception("alert notification hook failed")
+        return fired, quotes
+
+    def check_all_alerts(self) -> list[dict[str, Any]]:
+        """Background check (WhatsApp price alerts): every user's active alerts at once."""
+        active = self.store.rows("SELECT * FROM price_alert WHERE status = 'active'", ())
+        if not active:
+            return []
+        fired, _ = self._trigger(active)
+        return fired
 
     def add_alert(self, user: Any, body: Mapping[str, Any]) -> dict[str, Any]:
         symbol = str(body.get("symbol") or "").upper()

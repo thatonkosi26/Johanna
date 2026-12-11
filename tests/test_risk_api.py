@@ -184,3 +184,34 @@ def test_d1_the_strategy_parameter_cannot_bypass_the_coordinator(tmp_path) -> No
     )
     assert status == "400 Bad Request"
     assert len(stub.calls) == 2  # the unknown strategy never reached the analysis
+
+
+def test_an_approval_reaches_the_result_listeners_and_whatsapp(tmp_path) -> None:
+    """2026-12-11: a real Risk Engine approval is handed to the listeners (WhatsApp), with the
+    engine's own stop loss, take profit and volume; a listener failure changes nothing."""
+    from types import SimpleNamespace  # noqa: PLC0415
+    from urllib.parse import parse_qs, urlsplit  # noqa: PLC0415
+
+    from johanna.backend.whatsapp_notifier import WhatsAppNotifier  # noqa: PLC0415
+    from johanna.integrations.whatsapp import CallMeBotClient  # noqa: PLC0415
+
+    fake, stub, app, api = _api(tmp_path)
+    urls: list[str] = []
+    notifier = WhatsAppNotifier(
+        tmp_path / "wa.sqlite3",
+        client=CallMeBotClient(lambda url: (urls.append(url), (200, "ok"))[1]),
+        spacing_seconds=0,
+    )
+    owner = SimpleNamespace(id="u1")
+    notifier.save_settings(owner, {"phone": "+27821234567", "apikey": "kq7Z31x",
+                                   "approved_trades": True})  # fmt: skip
+    app.risk.result_listeners.append(lambda r: 1 / 0)  # a broken listener is contained
+    app.risk.result_listeners.append(notifier.risk_result)
+    status, body, _, _ = _call(api, "/api/risk/proposal", "symbol=eurusd&timeframe=h1")
+    assert status == "200 OK" and body["status"] == APPROVED
+    notifier.drain(10)
+    assert len(urls) == 1
+    text = parse_qs(urlsplit(urls[0]).query)["text"][0]
+    assert f"Stop loss: {body['proposal']['stop_loss']:.5f}" in text
+    assert f"Take profit: {body['proposal']['take_profit']:.5f}" in text
+    assert f"Lot size: {body['sizing']['volume']:g}" in text

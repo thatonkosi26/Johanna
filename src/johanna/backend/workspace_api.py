@@ -27,6 +27,7 @@ from johanna.backend.owner_setup import SUGGESTED_REASON, OwnerSetupService, sug
 from johanna.backend.risk_overview import RiskOverviewService
 from johanna.backend.risk_policy_service import RiskPolicyService, _verified
 from johanna.backend.trader_journal import TraderJournalService, TraderJournalStore
+from johanna.backend.whatsapp_notifier import WhatsAppNotifier
 from johanna.backend.workspace_services import (
     AcademyService,
     EdgeService,
@@ -186,6 +187,18 @@ class Workspace:
             clock=clock,
             audit=lambda u, a, d: self.manual._record(u, a, d),
         )
+        # 2026-12-11: WhatsApp notifications (CallMeBot; owner decision). Price alerts from the
+        # journal (page reads and the background check) and Risk Engine approvals.
+        self.whatsapp = WhatsAppNotifier(
+            Path(store.path).with_name("whatsapp.sqlite3"),
+            alerts=self.journal.check_all_alerts,
+            clock=clock,
+            audit=lambda u, a, d: self.manual._record(u, a, d),
+        )
+        self.journal.on_alert_triggered = self.whatsapp.price_alerts_triggered
+        listeners = getattr(getattr(application, "risk", None), "result_listeners", None)
+        if isinstance(listeners, list):
+            listeners.append(self.whatsapp.risk_result)
         self.risk_overview = RiskOverviewService(
             application,
             guardrails=self.guardrails,
@@ -428,6 +441,9 @@ class WorkspaceAPI:
                 f"/sanctuary/sessions/({_HEX})/complete",
                 lambda u, b, sid: w.journal.complete_session(u, sid, b),
             ),
+            ("GET", "/me/whatsapp", lambda u, b: w.whatsapp.settings(u)),
+            ("POST", "/me/whatsapp", lambda u, b: w.whatsapp.save_settings(u, b)),
+            ("POST", "/me/whatsapp/test", lambda u, b: w.whatsapp.send_test(u)),
             ("GET", "/alerts", lambda u, b: w.journal.alerts(u)),
             ("POST", "/alerts", lambda u, b: (201, w.journal.add_alert(u, b))),
             (

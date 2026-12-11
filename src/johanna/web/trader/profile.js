@@ -4,9 +4,56 @@
 import { esc, pageHeading, stampSeconds } from "../shared/format.js";
 import { changePassword, failureText, session, updateProfile } from "../shared/session.js";
 import { toast } from "../shared/ui.js";
+import { failure, wsGet, wsPost } from "../shared/workspace.js";
 import { passwordProblems, strengthLevel } from "../public/auth.js";
 
+// WhatsApp notifications (2026-12-11, CallMeBot): the user's own phone, API key and switches.
+const wa = { data: null, error: null };
+
+function whatsappBody() {
+  if (wa.error) return `<p class="form-error">${esc(wa.error)}</p>`;
+  const d = wa.data;
+  if (!d) return `<p class="muted">Loading your WhatsApp settings…</p>`;
+  return `<form id="whatsapp-form" class="form-grid" novalidate>
+      <label class="form-label" for="wa-phone">WhatsApp phone number</label>
+      <input class="form-control" id="wa-phone" name="phone" type="tel" autocomplete="tel" placeholder="+27 82 123 4567" value="${esc(d.phone ?? "")}">
+      <p class="form-help">With your country code. Leave empty to remove it.</p>
+      <label class="form-label" for="wa-key">CallMeBot API key</label>
+      <input class="form-control" id="wa-key" name="apikey" type="password" autocomplete="off" placeholder="${d.has_key ? "Saved (leave empty to keep it)" : "Paste the key CallMeBot sent you"}">
+      <p class="form-help">One-time setup: follow <a href="${esc(d.setup_url)}" target="_blank" rel="noopener noreferrer">CallMeBot's instructions</a> to message their bot from this phone; it replies with your personal API key.</p>
+      <label class="check-row"><input type="checkbox" name="price_alerts" id="wa-alerts"${d.price_alerts ? " checked" : ""}> Price alerts</label>
+      <label class="check-row"><input type="checkbox" name="approved_trades" id="wa-trades"${d.approved_trades ? " checked" : ""}> Approved trade candidates (stop loss, take profit, lot size)</label>
+      <p class="form-help">${esc(d.note)}</p>
+      <p class="form-error" id="whatsapp-error" role="alert"></p>
+      <div class="row-actions"><button class="button primary" type="submit">Save WhatsApp settings</button><button class="button" type="button" data-whatsapp-test${d.phone && d.has_key ? "" : " disabled"}>Send a test message</button></div>
+    </form>`;
+}
+
+function paintWhatsApp() {
+  const host = document.querySelector("#whatsapp-body");
+  if (host) host.innerHTML = whatsappBody();
+}
+
+export async function loadWhatsApp() {
+  const result = await wsGet("/me/whatsapp");
+  wa.data = result.ok ? result.payload : null;
+  wa.error = result.ok ? null : failure(result, "Your WhatsApp settings could not be read.");
+  paintWhatsApp();
+}
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-whatsapp-test]");
+  if (!button) return;
+  button.disabled = true;
+  const result = await wsPost("/me/whatsapp/test", {});
+  button.disabled = false;
+  if (!result.ok) toast(failure(result, "The test message was not sent."), { tone: "warn" });
+  else if (result.payload?.sent) toast("Test message sent. Check WhatsApp.", { tone: "ok" });
+  else toast(`Not delivered: ${String(result.payload?.result ?? "unknown").replaceAll("_", " ")}.`, { tone: "warn" });
+});
+
 export function profilePage() {
+  setTimeout(loadWhatsApp, 0);
   const user = session.user ?? {};
   return `${pageHeading("Profile & Security", "Your account on this Johanna installation")}
     <div class="dash-grid two">
@@ -25,6 +72,7 @@ export function profilePage() {
           <div class="info-row"><span>Last sign-in</span><strong>${esc(user.last_login_at ? stampSeconds(user.last_login_at) : "—")}</strong></div>
         </div>
       </section>
+      <section class="panel" id="whatsapp-panel"><div class="panel-head"><span class="panel-title">WhatsApp notifications</span><span class="panel-meta">CALLMEBOT · YOUR NUMBER ONLY</span></div><div id="whatsapp-body">${whatsappBody()}</div></section>
       <section class="panel"><div class="panel-head"><span class="panel-title">Change password</span><span class="panel-meta">SIGNS OUT YOUR OTHER SESSIONS</span></div>
         <form id="password-form" class="form-grid" novalidate>
           <label class="form-label" for="pw-current">Current password</label>
@@ -54,6 +102,22 @@ document.addEventListener("submit", async (event) => {
     const result = await updateProfile(String(new FormData(event.target).get("display_name") || "").trim());
     error.textContent = result.ok ? "" : failureText(result, "The profile could not be saved.");
     if (result.ok) toast("Profile saved.", { tone: "ok" });
+    return;
+  }
+  if (event.target.id === "whatsapp-form") {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const error = event.target.querySelector("#whatsapp-error");
+    const result = await wsPost("/me/whatsapp", {
+      phone: String(data.get("phone") || "").trim(),
+      apikey: String(data.get("apikey") || "").trim(),
+      price_alerts: data.get("price_alerts") === "on",
+      approved_trades: data.get("approved_trades") === "on",
+    });
+    if (!result.ok) { error.textContent = failure(result, "Your WhatsApp settings were not saved."); return; }
+    wa.data = result.payload;
+    paintWhatsApp();
+    toast("WhatsApp settings saved.", { tone: "ok" });
     return;
   }
   if (event.target.id !== "password-form") return;

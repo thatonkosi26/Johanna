@@ -304,3 +304,28 @@ def test_suggested_setup_is_administrator_only_audited_and_fills_the_policy(env)
     assert "M-6" in payload["open_decisions"]  # the account is confirmed only on request
     actions = [r["action"] for r in env.auth.store.audit_records(limit=20)]
     assert "RISK_POLICY_SAVE_REQUESTED" in actions and "RISK_POLICY_SAVED" in actions
+
+
+# ------------------------------------------------------------------ WhatsApp (2026-12-11)
+def test_whatsapp_settings_are_each_users_own_and_validated(env) -> None:
+    admin, trader = env.client(), env.client(trader=True)
+    status, saved, _ = trader.post(
+        "/api/workspace/me/whatsapp", {"phone": "+27 82 123 4567", "apikey": "kq7Z31x"}
+    )
+    assert status == 200 and saved["phone"] == "+27821234567" and saved["has_key"] is True
+    assert "kq7Z31x" not in repr(saved)
+    # the administrator sees only their own (empty) record
+    status, other, _ = admin.get("/api/workspace/me/whatsapp")
+    assert status == 200 and other["phone"] is None and other["has_key"] is False
+    status, err, _ = trader.post("/api/workspace/me/whatsapp", {"phone": "0821234567"})
+    assert status == 400 and "country code" in err["message"]
+    status, err, _ = admin.post("/api/workspace/me/whatsapp", {"approved_trades": True})
+    assert status == 400  # cannot switch on without a phone and key
+
+
+def test_whatsapp_routes_need_a_signed_in_user(env) -> None:
+    from workspace_fixtures import Client  # noqa: PLC0415
+
+    anonymous = Client(env.gate)  # never signed in
+    assert anonymous.get("/api/workspace/me/whatsapp")[0] == 401
+    assert anonymous.post("/api/workspace/me/whatsapp", {"phone": "+27821234567"})[0] in (401, 403)

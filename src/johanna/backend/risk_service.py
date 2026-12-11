@@ -79,6 +79,9 @@ class RiskService:
         self._locks: dict[tuple[str, str], threading.Lock] = {}
         self._guard = threading.Lock()
         self.evaluations = 0  # diagnostics and tests
+        # 2026-12-11: notified with every strategy result (WhatsApp approved-trade messages);
+        # read-only consumers, called after the verdict is final.
+        self.result_listeners: list[Callable[[dict[str, Any]], None]] = []
         # v10 manual orders: owner decisions (every one open in production) and the M-1
         # drawdown reference equity (no source exists yet: None, so the check is unverified).
         self.manual_policy = manual_policy
@@ -281,6 +284,12 @@ class RiskService:
             len(result["rejection_reasons"]),
             len(result["unverified"]),
         )
+        if order is None:  # strategy candidates only; the user's own orders are never sent on
+            for listener in list(self.result_listeners):
+                try:
+                    listener(result)
+                except Exception:  # noqa: BLE001 - a listener never affects the verdict
+                    LOGGER.exception("risk result listener failed")
         return result
 
     def current_manual_policy(self) -> ManualOrderPolicy:
