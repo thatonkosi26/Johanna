@@ -553,9 +553,10 @@ class ShadowEvaluationService:
         tick_seconds: float = TICK_SECONDS,
         activation_authorised: bool = False,
     ) -> None:
-        # RD-12: activation is locked in the backend. The application never passes True and no
-        # configuration, preference or API route can change it; only code that constructs the
-        # service directly (tests of the built, inactive capability) can.
+        # RD-12: activation is locked in the backend. Since R-14 (owner, 2026-12-11) the
+        # application passes True only when the owner's TOML sets [shadow]
+        # activation_authorised = true; no preference, environment variable or API route can
+        # change it, and the scheduler still starts only when the owner enables it.
         self._activation_authorised = activation_authorised is True
         self.store = store
         self.decisions = decisions

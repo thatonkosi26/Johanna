@@ -26,3 +26,9 @@ news_sources = ["fed-press", "ecb-press", "boe-news", "boj-whatsnew"]
 gemini_enabled = false
 execution_enabled = false
 collectors_config = "collectors.calendar.toml"
+
+[shadow]
+# Owner decision R-14 (2026-12-11): lifts the RD-12 lock so you can switch shadow
+# evaluation on in the app (Research > Shadow). Paper scoring only; it never places orders.
+# The scheduler stays off until you turn it on there.
+activation_authorised = true

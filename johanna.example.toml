@@ -26,3 +26,8 @@ execution_enabled = false
 # true AND its id is listed here by the owner. Ids: fed-press, ecb-press, boe-news,
 # boj-whatsnew (official public central-bank feeds; verify each URL before authorising).
 # news_sources = []
+
+[shadow]
+# Set to true only by owner decision: lets an administrator switch shadow evaluation
+# (paper scoring, never orders) on in the app. Default: locked (RD-12).
+activation_authorised = false

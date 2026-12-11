@@ -60,12 +60,25 @@ class AuthConfig:
 
 
 @dataclass(frozen=True)
+class ShadowConfig:
+    """Shadow evaluation (paper scoring of opportunities; never places orders).
+
+    ``activation_authorised`` lifts the RD-12 backend lock so the owner can switch the shadow
+    scheduler on in the app. Owner decision R-14 (2026-12-11). It is read from the TOML file
+    only (no environment variable), defaults to false, and only permits enabling: the
+    scheduler itself stays off until the owner turns it on, and execution is unaffected."""
+
+    activation_authorised: bool = False
+
+
+@dataclass(frozen=True)
 class AppConfig:
     server: ServerConfig = field(default_factory=ServerConfig)
     storage: StorageConfig = field(default_factory=StorageConfig)
     integrations: IntegrationConfig = field(default_factory=IntegrationConfig)
     log_level: str = "INFO"
     auth: AuthConfig = field(default_factory=AuthConfig)
+    shadow: ShadowConfig = field(default_factory=ShadowConfig)
 
     @classmethod
     def load(
@@ -85,7 +98,9 @@ class AppConfig:
             raise ConfigurationError(f"Configuration file does not exist: {path}")
         if not isinstance(raw, dict):
             raise ConfigurationError("Configuration must contain TOML tables")
-        _unknown(raw, {"server", "storage", "integrations", "application", "auth"}, "root")
+        _unknown(
+            raw, {"server", "storage", "integrations", "application", "auth", "shadow"}, "root"
+        )
         server = _table(raw, "server")
         storage = _table(raw, "storage")
         integrations = _table(raw, "integrations")
@@ -134,6 +149,12 @@ class AppConfig:
             ),
             require_setup,
         )
+        shadow_table = _table(raw, "shadow")
+        _unknown(shadow_table, {"activation_authorised"}, "shadow")
+        shadow_authorised = shadow_table.get("activation_authorised", False)
+        if not isinstance(shadow_authorised, bool):
+            raise ConfigurationError("shadow.activation_authorised must be true or false")
+        shadow = ShadowConfig(shadow_authorised)
 
         host = env.get("JOHANNA_SERVER_HOST", server.get("host", "127.0.0.1"))
         port_value: object = server.get("port", 8765)
@@ -243,6 +264,7 @@ class AppConfig:
             ),
             log_level,
             auth,
+            shadow,
         )
 
 

@@ -1,6 +1,8 @@
 import { state } from "../shared/state.js";
 import { emptyState, esc, pageHeading, pretty, reasonText, setInner, stampSeconds } from "../shared/format.js";
-import { malformed, tradeGet } from "../shared/api.js";
+import { malformed, requestFailure, tradeGet } from "../shared/api.js";
+import { isAdmin } from "../shared/session.js";
+import { toast } from "../shared/ui.js";
 
 // ---------------------------------------------------------------- shadow evaluation (P6.1)
 // The #analytics route shows the background shadow evaluation and its signal-frequency
@@ -17,6 +19,35 @@ export function shadowRows(rows) {
   return `<div class="info-list">${rows.map(([label, value, id]) => `<div class="info-row"${id ? ` id="${id}"` : ""}><span>${esc(label)}</span><strong>${esc(value ?? "—")}</strong></div>`).join("")}</div>`;
 }
 
+// R-14 (owner, 2026-12-11): when the owner's TOML authorises activation ([shadow]
+// activation_authorised = true), an administrator gets one on/off switch. Otherwise the panel
+// stays read-only and the page never sends a POST. The backend decides either way.
+function schedulerControl(status, enabled) {
+  if (status.activation !== "authorised" || !isAdmin()) {
+    return `<div class="panel-note account-note" id="shadow-scheduler-readonly">Read-only. Turning the background scheduler on or off requires separate approval; this application has no control for it.</div>`;
+  }
+  return `<div class="row-actions" id="shadow-scheduler-control"><button class="button ${enabled ? "ghost-button" : "primary"}" type="button" data-shadow-scheduler="${enabled ? "off" : "on"}">${enabled ? "Turn shadow evaluation off" : "Turn shadow evaluation on"}</button><span class="small">Paper scoring only: every opportunity found is recorded and scored against what the market did next. No orders are placed.</span></div>`;
+}
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-shadow-scheduler]");
+  if (!button || !isAdmin()) return;
+  button.disabled = true;
+  const enabled = button.dataset.shadowScheduler === "on";
+  try {
+    const response = await fetch("/api/shadow/scheduler", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+    if (!response.ok) {
+      const failure = await requestFailure(response);
+      toast(`Not changed: ${failure.message}`);
+    } else {
+      toast(enabled ? "Shadow evaluation is on. No orders will be placed." : "Shadow evaluation is off.");
+    }
+  } catch {
+    toast("Not changed: the Johanna backend did not answer.");
+  }
+  loadShadow();
+});
+
 export function shadowSchedulerMarkup(status) {
   if (!status) return emptyState("Loading", "Waiting for the shadow evaluation status.");
   const enabled = status.enabled === true;
@@ -29,7 +60,7 @@ export function shadowSchedulerMarkup(status) {
     ["Service health", `${String(status.health ?? "unavailable").toUpperCase()}${status.health_reason ? ` · ${status.health_reason}` : ""}${status.consecutive_errors ? ` (${status.consecutive_errors} consecutive errors)` : ""}${status.last_error ? ` · last error ${status.last_error} at ${shadowStamp(status.last_error_utc)}` : ""}`, "shadow-health"],
     ["Cycles", ["COMPLETED", "SKIPPED", "MISSED", "FAILED", "PENDING", "RUNNING"].map((s) => `${pretty(s).toLowerCase()} ${counts[s] ?? 0}`).join(" · "), "shadow-cycle-counts"],
     ["Scope", `${(status.scope?.instruments ?? []).join(", ")} · ${(status.scope?.timeframes ?? []).join(", ")}`],
-  ])}<div class="panel-note account-note" id="shadow-scheduler-readonly">Read-only. Turning the background scheduler on or off requires separate approval; this application has no control for it.</div>
+  ])}${schedulerControl(status, enabled)}
     <div class="panel-note account-note">Evaluates each closed candle about ${esc(status.schedule?.start_delay_seconds ?? 25)} s after it closes, on the broker server clock. The enabled state is saved in the journal and survives backend restarts. It never places, modifies or closes orders.</div>`;
 }
 

@@ -157,6 +157,9 @@ class JohannaApplication:
             self.risk,
             self.live_market.server_clock,
             clock=live_clock,
+            # RD-12 lock, lifted only by the owner's [shadow] activation_authorised = true
+            # (R-14, 2026-12-11). Enabling still needs the owner's switch in the app.
+            activation_authorised=config.shadow.activation_authorised,
         )
         # P6.2b.2 cost-evidence registry (v5/v6 tables): created above; since D16 it is the
         # Risk Engine's only cost source, through self.cost_gate.

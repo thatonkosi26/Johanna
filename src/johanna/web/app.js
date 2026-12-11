@@ -71,7 +71,8 @@ document.addEventListener("click", async (event) => {
     setProfileMenu(false);
     return navigate(nav.dataset.page);
   }
-  // B7.2: the shadow scheduler is read-only in this application (no POST is ever sent).
+  // B7.2: the shadow scheduler is read-only unless the owner authorised activation (R-14;
+  // admin/shadow.js owns that one switch).
   if (event.target.closest("[data-ops-refresh]")) {
     loadOps();
     if (state.page === "market-ops") loadOverview();
