@@ -18,7 +18,16 @@ import pytest
 from browser_harness import Browser
 from fake_mt5 import FakeMT5
 from test_browser_analysis import BROWSER, ENVELOPES, StubAnalysis, _ready
-from test_browser_smoke import _box, _drag, _listener_count, _mouse, _plot_x, _serve, _wheel
+from test_browser_smoke import (
+    _box,
+    _chart_settled,
+    _drag,
+    _listener_count,
+    _mouse,
+    _plot_x,
+    _serve,
+    _wheel,
+)
 
 pytestmark = [
     pytest.mark.browser,
@@ -270,6 +279,7 @@ def test_overlay_is_off_by_default_and_charts_page_only(page, served) -> None:
 def test_toggle_on_off_and_clean_chart_restored(page, served) -> None:
     url, _, stub = served
     _ready(page, url)
+    _chart_settled(page)
     chart = _chart(page)
     draws_before = page.evaluate("state.chartDraws")
     _enable(page)
@@ -738,22 +748,6 @@ def test_invalid_zones_are_excluded_and_listed_with_reasons(page, served) -> Non
     panel = page.evaluate("document.querySelector('#overlay-panel').textContent")
     for reason in reasons.values():
         assert reason in panel
-
-
-def _chart_settled(page, quiet: float = 1.0, timeout: float = 15.0) -> None:
-    """Wait until the chart stops repainting on its own (the live quote line can arrive just
-    after the bars on a slow machine and repaint once), so a repaint counted afterwards can
-    only come from what the test does."""
-    deadline = time.monotonic() + timeout
-    last, since = page.evaluate("state.chartDraws"), time.monotonic()
-    while time.monotonic() < deadline:
-        time.sleep(0.1)
-        now = page.evaluate("state.chartDraws")
-        if now != last:
-            last, since = now, time.monotonic()
-        elif time.monotonic() - since >= quiet:
-            return
-    raise AssertionError("the chart kept repainting without any test action")
 
 
 def test_disabled_overlay_leaves_an_empty_hidden_canvas_and_the_chart_alone(page, served) -> None:

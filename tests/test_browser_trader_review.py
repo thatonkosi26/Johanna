@@ -99,6 +99,25 @@ def test_price_alert_is_added_and_cancelled(browser, tmp_path) -> None:
         browser.wait_for("!document.querySelector('[data-alert-cancel]')", timeout=10)
 
 
+def test_workspace_forms_keep_working_after_a_full_dashboard_render(browser, tmp_path) -> None:
+    """A full dashboard render (e.g. the first load finishing after the page opened) rebuilds
+    the page from its cache; its handlers must be reattached, or the form submits as a plain
+    page reload (seen on CI, 2026-12-11)."""
+    with _serve(tmp_path, fake=FakeMT5(symbols=cent_symbols())) as (url, _app):
+        _load(browser, url, "alerts")
+        _ready(browser)
+        browser.evaluate("loadDashboard().then(() => { window.__rendered = 1; }); 1")
+        browser.wait_for("window.__rendered === 1", timeout=15)
+        browser.evaluate(
+            "(() => { const f = document.querySelector('#alert-form');"
+            " f.querySelector('[name=symbol]').value = 'EURUSD';"
+            " f.querySelector('[name=price]').value = '9.5';"
+            " f.requestSubmit(); })()"
+        )
+        browser.wait_for("document.querySelector('#alerts-table') !== null", timeout=10)
+        assert browser.evaluate("window.__rendered") == 1  # same document: no page reload
+
+
 def test_notebook_templates_search_and_pins(browser, tmp_path) -> None:
     with _serve(tmp_path, fake=FakeMT5(symbols=cent_symbols())) as (url, _app):
         _load(browser, url, "notebook")

@@ -81,6 +81,13 @@ export function renderWorkspacePage(id) {
   spec.after?.(root, data);
 }
 
+// render() rebuilds the open page's markup from the cache (every full dashboard render); the
+// page's handlers (after()) must be attached to that new markup too, or its forms and buttons
+// silently stop working (a form would then submit as a plain page reload).
+export function reattachWorkspacePage(id) {
+  if (workspaceCache[id]?.data !== undefined) renderWorkspacePage(id);
+}
+
 export const refreshWorkspacePage = (id = state.page) => (PAGES.has(id) ? loadWorkspacePage(id) : null);
 
 // ------------------------------------------------------------------ small shared markup

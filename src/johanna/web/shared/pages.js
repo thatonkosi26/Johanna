@@ -30,7 +30,7 @@ import { auditPage } from "../admin/audit.js";
 import { adminHomePage } from "../admin/admin_home.js";
 import { researchToolsPage } from "../admin/research_tools.js";
 import { accessDeniedPage } from "../public/auth.js";
-import { isWorkspacePage, workspacePage } from "./workspace.js";
+import { isWorkspacePage, reattachWorkspacePage, workspacePage } from "./workspace.js";
 import { applySetupLock, setupAllows, setupBannerMarkup, setupBlocking } from "./setup_gate.js";
 // Workspace feature pages register themselves on import (shared/workspace.js).
 import "../trader/trading.js";
@@ -109,6 +109,7 @@ export function render() {
   if (state.page === "overview") main.innerHTML = homePage();
   else if (state.page === "settings") main.innerHTML = settingsPage();
   else main.innerHTML = dataPage(state.page);
+  if (isWorkspacePage(state.page)) reattachWorkspacePage(state.page);
   if (setupBlocking() && setupAllows(state.page)) {
     const heading = main.querySelector(".page-heading");
     if (heading) heading.insertAdjacentHTML("afterend", setupBannerMarkup(esc));

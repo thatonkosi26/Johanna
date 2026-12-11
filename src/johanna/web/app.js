@@ -259,6 +259,9 @@ function enterWorkspace() {
   document.body.dataset.role = session.user.role;
   state.page = canonicalPage();
   renderProfile();
+  // The navbar needs only the role and the page: draw it with the shell, not after the first
+  // dashboard load, so the workspace never shows an empty navigation bar.
+  renderNavigation();
   if (workspaceStarted) {
     showPage(state.page);
     return;

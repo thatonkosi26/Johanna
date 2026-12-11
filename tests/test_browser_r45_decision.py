@@ -127,6 +127,9 @@ def _run_cycle(page, url, research=()):
             " return b?.checked === true; })()",
             10,
         )
+    # The run button stays disabled until the timeframe policy has loaded (asynchronously; slow
+    # on CI): a click before that does nothing, for a person as for the test.
+    page.wait_for(f"document.querySelector('{PANEL} [data-decision-run]')?.disabled === false", 15)
     page.click(f"{PANEL} [data-decision-run]")
     page.wait_for(f"document.querySelector('{PANEL} [data-final-decision-state]')", 30)
     page.evaluate(f"document.querySelector('{PANEL}').scrollIntoView()")

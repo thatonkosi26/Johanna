@@ -638,6 +638,23 @@ def _load(page, url: str, hash_: str = "market-ops") -> None:
     page.wait_for("document.querySelector('.page-heading h1')")
 
 
+def _chart_settled(page, quiet: float = 1.0, timeout: float = 15.0) -> None:
+    """Wait until the first dashboard render is done and the chart has stopped repainting on
+    its own (the live quote line or the first full render can land just after the bars on a
+    slow machine), so a repaint counted afterwards can only come from what the test does."""
+    page.wait_for("state.data !== null && state.data !== undefined", timeout=timeout)
+    deadline = time.monotonic() + timeout
+    last, since = page.evaluate("state.chartDraws"), time.monotonic()
+    while time.monotonic() < deadline:
+        time.sleep(0.1)
+        now = page.evaluate("state.chartDraws")
+        if now != last:
+            last, since = now, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return
+    raise AssertionError("the chart kept repainting without any test action")
+
+
 def _watch_row(page, symbol: str) -> str:
     return page.evaluate(
         "([...document.querySelectorAll('#watchlist-body tr')]"
@@ -1219,6 +1236,7 @@ def test_chart_is_not_rebuilt_or_repainted_when_nothing_changed(page, tmp_path) 
         app.save_preferences({"selected_chart_timeframe": "M1"})
         _load(page, url, "charts")
         page.wait_for("document.querySelector('#chart-status')?.textContent.includes('LIVE')")
+        _chart_settled(page)
         page.evaluate("document.querySelector('#price-chart').__marker = 'kept'")
         draws = page.evaluate("state.chartDraws")
         requests = page.evaluate("livePollingState().bars.requests")
