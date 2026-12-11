@@ -21,10 +21,10 @@ function evidenceContent() {
 }
 
 export function evidencePage() {
-  // The registry and workbench sit outside #evidence-content so the readiness refresh never
+  // The owner's M-7 steps come first (2026-12-11). The registry and workbench sit outside #evidence-content so the readiness refresh never
   // rebuilds them; the registry reads its view once the markup is in place.
   setTimeout(loadCostRegistry, 0);
-  return `${pageHeading("Costs & Evidence", "Cost verification and evidence records · nothing is approved unless you approve it")}<div id="evidence-content">${evidenceContent()}</div>${registrySection()}${workbenchSection()}`;
+  return `${pageHeading("Costs & Evidence", "Cost verification and evidence records · nothing is approved unless you approve it")}${registrySection()}<div id="evidence-content">${evidenceContent()}</div>${workbenchSection()}`;
 }
 
 opsViews.evidence = () => setInner(document.querySelector("#evidence-content"), evidenceContent());

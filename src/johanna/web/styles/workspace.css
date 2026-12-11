@@ -720,3 +720,13 @@ tr.fired td { background: var(--accent-soft); }
 .setup-locked { opacity: 0.35; pointer-events: none; cursor: not-allowed; }
 .setup-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .setup-quick .small { color: var(--text-2); max-width: 60ch; }
+.cost-steps { list-style: none; margin: 10px 0 16px; padding: 0; display: grid; gap: 10px; }
+.cost-steps li { border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 8px; padding: 10px 12px; }
+.cost-step-next { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* Cost review dialog (2026-12-11): the page-wide three-column .field grid overflowed the dialog
+   and hid the confirmation box; inside a dialog each field stacks. The value to type back is
+   selectable in one click so it can be copied exactly. */
+.j-dialog label.field { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
+.j-dialog label.field .text-input { width: 100%; }
+.j-dialog label.field code { user-select: all; }
+.j-dialog .cost-review dd, .j-dialog .tr-flag { overflow-wrap: anywhere; min-width: 0; }

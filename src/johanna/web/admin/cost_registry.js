@@ -93,6 +93,43 @@ function recordForm(draft) {
   </form>`;
 }
 
+// The two setup steps per cost (owner request 2026-12-11: "I don't see what you're referring
+// to"): the next action for M-7a and M-7b as a plain button. Filling the form is still not
+// recording, recording is still not approval, and approval still needs the typed-back value.
+const COST_STEPS = [["commission", "M-7a", "Commission"], ["slippage", "M-7b", "Slippage"]];
+
+function latest(d, kind) {
+  const mine = d.records.filter((r) => r.kind === kind);
+  return ["APPROVED", "RECORDED", "EXPIRED"].map((s) => mine.find((r) => r.effective_state === s)).find(Boolean) ?? null;
+}
+
+function stepsGuide(d) {
+  const rows = COST_STEPS.map(([kind, id, label]) => {
+    const r = latest(d, kind);
+    const held = d.catalogue.find((c) => c.template?.kind === kind);
+    const word = label.toLowerCase();
+    let mark;
+    let next;
+    if (r?.effective_state === "APPROVED") {
+      mark = pill("Done", "ok");
+      next = `Approved: ${value(r.record ?? {})}. Expires ${day(r.expires_utc)}.`;
+    } else if (r && r.missing_broker_terms?.length) {
+      mark = pill("Record again", "bad");
+      next = `The ${word} record was made while MT5 was not connected, so it cannot be approved. Open MT5, then ${held ? `<button class="button primary" type="button" data-cost-template="${esc(held.id)}">Fill in ${esc(word)} again</button>` : "record it again below"}.`;
+    } else if (r) {
+      mark = pill("Step 2 of 2: approve", "warn");
+      next = `<button class="button primary" type="button" data-cost-review="${esc(r.id)}">${r.effective_state === "EXPIRED" ? "Renew" : "Approve"} ${esc(word)}…</button> <small class="muted">Recorded: ${value(r.record ?? {})}. In the dialog: tick the box, copy the value shown into the box, write a short reason, then Approve.</small>`;
+    } else {
+      mark = pill("Step 1 of 2: record", "warn");
+      next = held
+        ? `<button class="button primary" type="button" data-cost-template="${esc(held.id)}">Fill in ${esc(word)}</button> <small class="muted">Prepared value: ${esc(held.value)} (${esc(CLASS_WORD[held.class] ?? held.class)}). The form below opens filled in; check it, then press "Record (not an approval)".</small>`
+        : `Use "Record evidence" below.`;
+    }
+    return `<li data-cost-step="${esc(kind)}"><strong>${esc(id)} ${esc(label)}</strong> ${mark}<div class="cost-step-next">${next}</div></li>`;
+  }).join("");
+  return `<ol class="cost-steps" id="cost-steps">${rows}</ol>`;
+}
+
 export function registrySection() {
   const d = reg.data;
   let body;
@@ -100,6 +137,7 @@ export function registrySection() {
   else if (!d) body = `<p class="muted">Reading the cost registry…</p>`;
   else {
     body = `<p class="cost-summary" id="cost-summary">${summary(d)}</p>
+      ${d.registry_status === "installed" ? stepsGuide(d) : ""}
       <h3 class="section-subheading">Recorded costs</h3>${recordsTable(d)}
       <details class="disclosure" id="cost-record"${reg.draft ? " open" : ""}><summary>Record evidence</summary>${recordForm(reg.draft)}</details>
       <details class="disclosure" id="cost-evidence-held"><summary>Evidence already in Johanna (${d.catalogue.length})</summary>${catalogueTable(d)}</details>

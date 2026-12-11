@@ -17,6 +17,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -30,6 +31,15 @@ _WINDOWS_CANDIDATES = (
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+)
+# GitHub's Ubuntu 24.04 runners restrict unprivileged user namespaces (AppArmor), so Chrome
+# cannot start its sandbox there and exits before DevTools is reachable. On Linux CI only, the
+# test browser runs unsandboxed and without /dev/shm (small in containers). It only ever loads
+# the local test server; Windows and local runs are unchanged.
+_LINUX_CI_FLAGS = (
+    ("--no-sandbox", "--disable-dev-shm-usage")
+    if sys.platform.startswith("linux") and os.environ.get("CI")
+    else ()
 )
 _PATH_CANDIDATES = (
     "google-chrome",
@@ -188,6 +198,7 @@ class Browser:
                 "--remote-allow-origins=*",
                 "--remote-debugging-port=0",
                 f"--user-data-dir={self._profile}",
+                *_LINUX_CI_FLAGS,
                 "about:blank",
             ],
             stdout=subprocess.DEVNULL,

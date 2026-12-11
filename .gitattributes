@@ -1,0 +1,3 @@
+# Hash-pinned frozen sources: keep the exact committed bytes on every checkout, so a
+# Windows clone with core.autocrlf=true cannot change their SHA-256.
+tests/fixtures/*.py.txt -text

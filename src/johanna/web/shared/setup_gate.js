@@ -54,7 +54,7 @@ export function setupBannerMarkup(esc) {
     ? `<div class="setup-quick"><button class="button primary" type="button" data-setup-suggested>Use suggested settings…</button><span class="small">Fills every empty policy setting with a suggested starting value in one step, and can confirm your MT5 account. You review them first and can change any of them later.</span></div>`
     : "";
   const costsOpen = left.some((i) => i.id.startsWith("M-7"));
-  const costs = costsOpen ? `<p class="small" id="setup-costs-note">Commission and slippage need your own approval on Costs &amp; Evidence: the evidence Johanna holds is ready to record there, and you approve each value by typing it back.</p>` : "";
+  const costs = costsOpen ? `<p class="small" id="setup-costs-note">Commission and slippage need your own approval on <a href="#evidence">Costs &amp; Evidence</a>. At the top of that page, under Trading costs (M-7), each one has a button: first <strong>Fill in</strong> then <strong>Record</strong>, then <strong>Approve</strong> (you type the value back to confirm).</p>` : "";
   const problems = (setupGate.status.problems || []).length ? `<p class="tr-flag bad">${esc(setupGate.status.problems.join(" "))}</p>` : "";
   return `<section class="setup-gate" id="setup-gate" data-setup-state="blocking" role="status"><h2>Finish setup to continue</h2><p>${left.length} of ${items.length} owner decisions still need you. The rest of Johanna opens once all of them are settled. You can sign out or use the emergency stop at any time.</p>${problems}${quick}<ul class="setup-list" id="setup-gate-items">${rows}</ul>${costs}<p class="small">Nothing is set or approved for you. A cost approval lasts 30 days; when one lapses, this step comes back.</p></section>`;
 }
